@@ -86,6 +86,11 @@ class BSplineJastrow(nn.Module):
         u(r_cut) = u'(r_cut) = u''(r_cut) = 0, and u = 0 beyond r_cut  (c_{M-1..M+1} = 0)
         u'(0) = cusp                                                    (c_{-1} = c_1 - 2 dr cusp)
 
+    mirror_end=True (periodic box with r_cut = L/2 only): the end condition becomes mirror symmetry about L/2,
+        u'(L/2) = 0 (u even about L/2), which is all PBC needs for a C² log J; u''(L/2) is then free. The constant
+        (a pure normalisation) is fixed by u(L/2) = 0:  c_M = -c_{M-1}/2, c_{M+1} = c_{M-1}, c_{M+2} = c_{M-2}.
+        M free coefficients instead of M - 1. Default False: u = u' = u'' = 0 at r_cut, as before.
+
     cusp=0 (default) keeps log J smooth at coincidence; set it for contact
     interactions whose cusp you know. Cannot represent a log-singular core — use
     LogJastrow for that. Periodic box ``L``: minimum-image distance, needs
@@ -94,9 +99,10 @@ class BSplineJastrow(nn.Module):
     Args:
         n_particles: used to build the upper-triangle pair mask.
         r_cut: cutoff radius.
-        n_knots: number of intervals M on [0, r_cut]; M - 1 free coefficients.
+        n_knots: number of intervals M on [0, r_cut]; M - 1 free coefficients (M with mirror_end).
         cusp: imposed u'(0).
         L: box length. None (default) means open boundary.
+        mirror_end: mirror end condition at r_cut = L/2 instead of u = u' = u'' = 0 (see above).
     """
 
     n_particles: int
@@ -104,6 +110,7 @@ class BSplineJastrow(nn.Module):
     n_knots: int = 8
     cusp: float = 0.0
     L: float | None = None
+    mirror_end: bool = False
 
     @nn.compact
     def __call__(self, x):
@@ -112,9 +119,11 @@ class BSplineJastrow(nn.Module):
             raise ValueError(
                 f"r_cut={self.r_cut} > L/2={self.L / 2}: periodic u(r) would not be smooth."
             )
+        if self.mirror_end and (self.L is None or abs(self.r_cut - self.L / 2) > 1e-12 * self.L):
+            raise ValueError(f"mirror_end needs a periodic box and r_cut = L/2 (r_cut={self.r_cut}, L={self.L}).")
         M = self.n_knots
         dr = self.r_cut / M
-        c_free = self.param("coeffs", nn.initializers.zeros, (M - 1,))  # c_0 .. c_{M-2}
+        c_free = self.param("coeffs", nn.initializers.zeros, (M - 1 + self.mirror_end,))  # c_0 .. c_{M-2} (c_{M-1})
         c = self._full_coeffs(c_free)  # c_{-1} .. c_{M+1}
 
         dx = self._pair_dx(x)
@@ -133,14 +142,19 @@ class BSplineJastrow(nn.Module):
         g = (jnp.arange(t.size, dtype=jnp.int32).reshape(t.shape) % G)[..., None]
         c_rep = jnp.broadcast_to(c_pad, (G, M + 4))
         u = jnp.sum(w * c_rep[g, i[..., None] + j], axis=-1)  # (..., n, n)
-        u = jnp.where(t < M, u, 0.0)  # u = 0 beyond r_cut (only reached without PBC)
+        u = jnp.where(t < M, u, 0.0)  # u = 0 beyond r_cut (only reached without PBC); mirror_end: u(L/2) = 0 too
         mask = jnp.triu(jnp.ones((self.n_particles, self.n_particles), bool), k=1)
         return jnp.sum(jnp.where(mask, u, 0.0), axis=(-2, -1))[..., None]
 
     def _full_coeffs(self, c_free):
-        """c_0..c_{M-2} → c_{-1}..c_{M+1}: cusp constraint below, three zeros above."""
+        """Free coefficients → c_{-1}..c_{M+1}: cusp constraint below; above, three zeros (default) or, with
+        mirror_end, c_M = -c_{M-1}/2 (u(L/2) = 0) and c_{M+1} = c_{M-1} (u'(L/2) = 0). c_{M+2} (= c_{M-2} by the
+        mirror) is never read: r <= L/2 reaches interval M only at f = 0, where its B-spline weight is 0."""
         M, dr = self.n_knots, self.r_cut / self.n_knots
         c_m1 = c_free[1] - 2.0 * dr * self.cusp if M > 2 else -2.0 * dr * self.cusp
+        if self.mirror_end:
+            top = jnp.stack([-c_free[M - 1] / 2, c_free[M - 1]])
+            return jnp.concatenate([c_m1[None], c_free, top])
         return jnp.concatenate([c_m1[None], c_free, jnp.zeros(3)])
 
     def _pair_dx(self, x):
@@ -165,7 +179,7 @@ class BSplineJastrow(nn.Module):
         f = t - i
         a1, a2, a3 = b1[i], b2[i], b3[i]
         eye = jnp.eye(self.n_particles, dtype=bool).reshape((1,) * (t.ndim - 2) + t.shape[-2:])
-        live = (t < M) & ~eye  # u = 0 beyond r_cut; no self-pair
+        live = ((t <= M) if self.mirror_end else (t < M)) & ~eye  # u = 0 beyond r_cut; no self-pair
         up = jnp.where(live, a1 + f * (2 * a2 + 3 * f * a3), 0.0) / dr  # u'(r_ab)
         upp = jnp.where(live, 2 * a2 + 6 * f * a3, 0.0) / dr**2  # u''(r_ab)
         return jnp.sum(up * jnp.sign(dx), axis=-1), jnp.sum(upp, axis=-1)

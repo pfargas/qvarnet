@@ -138,3 +138,43 @@ def test_derivs_float32_accuracy():
                                method="derivs")
     for a, b in [(g32, g64), (d32, d64)]:
         assert float(np.max(np.abs(np.asarray(a, np.float64) - b)) / np.max(np.abs(b))) < 1e-4  # roundoff ~1e-5
+
+
+@pytest.mark.parametrize("cusp", [0.0, 0.7])
+def test_mirror_end_constraints(cusp):
+    """mirror_end: u'(0+) = cusp, u(L/2) = u'(L/2) = 0, u''(L/2) free, log J C² across r = L/2 (minimum image)."""
+    L, M = 7.0, 12
+    m = BSplineJastrow(n_particles=2, r_cut=L / 2, n_knots=M, cusp=cusp, L=L, mirror_end=True)
+    with jax.enable_x64(True):
+        p = m.init(jax.random.PRNGKey(0), jnp.zeros(2))
+        assert p["params"]["coeffs"].shape == (M,)
+        p = {"params": {"coeffs": jax.random.normal(jax.random.PRNGKey(1), (M,), jnp.float64)}}
+        u = lambda r: _u(m, p, r)  # noqa: E731  (x_2 - x_1 = r, minimum image: u(|r|) for r in (L/2, L) too)
+        d1, d2, d3 = jax.grad(u), jax.grad(jax.grad(u)), jax.grad(jax.grad(jax.grad(u)))
+        assert jnp.allclose(d1(1e-9), cusp, atol=1e-6)
+        assert jnp.abs(u(L / 2)) < 1e-12 and jnp.abs(d1(L / 2 - 1e-9)) < 1e-6
+        assert jnp.abs(d2(L / 2 - 1e-9)) > 1e-3  # not forced to 0 (random coefficients)
+        eps = 1e-7
+        for d in (u, d1, d2):  # same value from both sides of L/2
+            assert jnp.allclose(d(L / 2 - eps), d(L / 2 + eps), atol=1e-5)
+        assert jnp.allclose(d3(L / 2 - eps), -d3(L / 2 + eps), atol=1e-5)  # u''' odd about L/2 (jumps, as at any knot)
+
+
+def test_mirror_end_derivs_match_autodiff():
+    n, L = 6, 7.0
+    model = BSplineJastrow(n_particles=n, r_cut=L / 2, n_knots=12, cusp=0.7, L=L, mirror_end=True)
+    with jax.enable_x64(True):
+        x = jax.random.uniform(jax.random.PRNGKey(0), (32, n), jnp.float64, maxval=L)
+        x = x.at[0, 1].set(x[0, 0] + 1e-3).at[1, 1].set(x[1, 0] + L / 2 - 1e-4)  # near contact, near L/2
+        params = {"params": {"coeffs": jax.random.normal(jax.random.PRNGKey(2), (12,), jnp.float64)}}
+        g, d2 = model.apply(params, x, method="derivs")
+        f = lambda xi: model.apply(params, xi[None])[0, 0]  # noqa: E731
+        np.testing.assert_allclose(g, jax.vmap(jax.grad(f))(x), rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(d2, jax.vmap(lambda xi: jnp.diag(jax.hessian(f)(xi)))(x), rtol=1e-11, atol=1e-11)
+
+
+def test_mirror_end_needs_half_box():
+    for kw in (dict(r_cut=3.0, L=7.0), dict(r_cut=3.5, L=None)):
+        m = BSplineJastrow(n_particles=2, n_knots=6, mirror_end=True, **kw)
+        with pytest.raises(ValueError):
+            m.init(jax.random.PRNGKey(0), jnp.zeros(2))
