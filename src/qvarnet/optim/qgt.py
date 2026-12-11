@@ -39,6 +39,10 @@ class QGTConfig:
         grad_clip_norm: Euclidean clip on the natural gradient. Usually wrong to
             enable -- it fights the preconditioning.
         solver_options: extra kwargs for the iterative solver (GMRES only).
+        spring_mu: SPRING momentum μ (Goldshlager, Abrahamsen, Lin). 0 = plain minSR
+            (default). μ > 0 regularises the minSR solve towards μ·(previous step)
+            instead of towards 0; minSR only. Paper default ~0.99; retune
+            ``regularization`` alongside it.
     """
 
     def __init__(
@@ -50,6 +54,7 @@ class QGTConfig:
         trust_region: float = None,
         grad_clip_norm: float = None,
         solver_options: dict = None,
+        spring_mu: float = 0.0,
     ):
         self.solver = solver
         self.learning_rate = learning_rate
@@ -58,6 +63,9 @@ class QGTConfig:
         self.trust_region = trust_region
         self.grad_clip_norm = grad_clip_norm
         self.solver_options = solver_options or {}
+        if not 0.0 <= spring_mu < 1.0:
+            raise ValueError(f"spring_mu must be in [0, 1), got {spring_mu}")
+        self.spring_mu = spring_mu
 
     def resolve_trust_region(self) -> float:
         """The direction-space cap Δ actually applied: √(δᵀSδ) ≤ Δ, or None (off).
@@ -86,6 +94,7 @@ class QGTConfig:
             "trust_region": self.trust_region,
             "grad_clip_norm": self.grad_clip_norm,
             "solver_options": self.solver_options,
+            "spring_mu": self.spring_mu,
         }
 
 
@@ -301,7 +310,9 @@ def _apply_trust_region(natural_grad, dSd, qgt_config: QGTConfig):
     return jnp.where(ok, natural_grad * scale, jnp.zeros_like(natural_grad)), info
 
 
-def compute_natural_gradient_minsr(params, batch, e_loc, model_apply, qgt_config: QGTConfig):
+def compute_natural_gradient_minsr(
+    params, batch, e_loc, model_apply, qgt_config: QGTConfig, prev_step=None
+):
     """Natural gradient via the M x M Gram dual (minSR).
 
     Solves in sample space instead of parameter space, which is the right
@@ -316,6 +327,8 @@ def compute_natural_gradient_minsr(params, batch, e_loc, model_apply, qgt_config
         e_loc: local energies, ``(M,)``.
         regularization: epsilon in the preconditioned metric.
         trust_region: cap on sqrt(delta^T S delta); None disables it.
+        prev_step: SPRING only: the previous step actually taken (flat, ``(P,)``,
+            after the trust region). Ignored when ``qgt_config.spring_mu == 0``.
 
     Returns:
         ``(natural_gradient_pytree, info)``.
@@ -339,8 +352,20 @@ def compute_natural_gradient_minsr(params, batch, e_loc, model_apply, qgt_config
     O_t = O_bar * d_inv[None, :]  # (M, P)
 
     T = (O_t @ O_t.T) / M + qgt_config.regularization * jnp.eye(M)
-    y = jax.scipy.linalg.cho_solve(jax.scipy.linalg.cho_factor(T), e)  # T⁻¹ e, (M,)
-    natural_grad = (2.0 / M) * (O_t.T @ y) * d_inv  # (P,), back in the original basis
+    mu = qgt_config.spring_mu
+    if mu == 0.0:
+        y = jax.scipy.linalg.cho_solve(jax.scipy.linalg.cho_factor(T), e)  # T⁻¹ e, (M,)
+        natural_grad = (2.0 / M) * (O_t.T @ y) * d_inv  # (P,), back in the original basis
+    else:
+        # SPRING in the scaled basis u = D^{1/2}δ: minSR is argmin |Õu − 2e|²/M + ε|u|²;
+        # SPRING replaces ε|u|² by ε|u − μu_prev|², closed form
+        #     u = μu_prev + Õᵀ(T)⁻¹(2e − μÕu_prev)/M.
+        # u_prev uses the CURRENT D (D moves every step; δ_prev lives in the original basis).
+        assert prev_step.shape == d_inv.shape, (prev_step.shape, d_inv.shape)
+        u_prev = jnp.sqrt(diag) * prev_step  # (P,)
+        rhs = e - 0.5 * mu * (O_t @ u_prev)  # (M,)
+        y = jax.scipy.linalg.cho_solve(jax.scipy.linalg.cho_factor(T), rhs)
+        natural_grad = (mu * u_prev + (2.0 / M) * (O_t.T @ y)) * d_inv
     # Trust-region metric = the solved (LM-regularised) metric, without building S:
     # δᵀ(S + ε·diag(S))δ = |Ōδ|²/M + ε·Σ diag_k δ_k².
     dSd = jnp.sum((O_bar @ natural_grad) ** 2) / M + qgt_config.regularization * jnp.sum(

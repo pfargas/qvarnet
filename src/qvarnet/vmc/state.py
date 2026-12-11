@@ -1,3 +1,5 @@
+from typing import Any
+
 from flax.training import train_state
 
 
@@ -10,3 +12,7 @@ class VMCState(train_state.TrainState):
     ``MetricsHistory``; this object is purely the optimiser's live state, passed to
     callbacks for checkpointing / model selection.
     """
+
+    # SPRING: the previous SR step actually taken (flat, (P,)). None unless
+    # QGTConfig.spring_mu > 0, in which case setup() initialises it to zeros.
+    sr_prev: Any = None

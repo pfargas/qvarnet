@@ -162,13 +162,20 @@ def compute_step(
             # so it gets the same clipped values the loss used.
             e_for_grad = E_loc if clip_scale is None else clip_local_energy(E_loc, clip_scale)
             natural_grad_flat, unravel_fn, sr_info = compute_natural_gradient_minsr(
-                state.params, batch, e_for_grad, state.apply_fn, qgt_config
+                state.params, batch, e_for_grad, state.apply_fn, qgt_config, state.sr_prev
             )
         else:
+            if qgt_config.spring_mu > 0.0:
+                raise ValueError(
+                    f"SPRING (spring_mu > 0) needs the minSR solver; '{qgt_config.solver}' "
+                    f"resolved to '{_solver}' (P={_n_params}, M={batch.shape[0]})."
+                )
             natural_grad_flat, unravel_fn, sr_info = compute_natural_gradient(
                 state.params, batch, state.apply_fn, grads, qgt_config
             )
         natural_grads = unravel_fn(natural_grad_flat)
         new_state = state.apply_gradients(grads=natural_grads)
+        if qgt_config.spring_mu > 0.0:
+            new_state = new_state.replace(sr_prev=natural_grad_flat)
 
     return new_state, E, sigma_e, E_chain, grads, sr_info

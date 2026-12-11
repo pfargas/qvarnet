@@ -12,6 +12,7 @@ import jax
 import jax.numpy as jnp
 import optax
 from jax import random
+from jax.flatten_util import ravel_pytree
 
 from qvarnet.ansatz.probability import build_prob_fn
 from qvarnet.callbacks import (
@@ -236,6 +237,12 @@ def build_context(
     # (resume beats warm-start).
     if init_params is not None:
         state = state.replace(params=init_params)
+    # SPRING carry. Set after load_checkpoint so old checkpoints (no sr_prev) still load;
+    # a checkpoint that has one restores it, so a resume keeps its momentum.
+    if training_config.use_qgt and qgt_config.spring_mu > 0.0 and state.sr_prev is None:
+        state = state.replace(sr_prev=jnp.zeros_like(ravel_pytree(state.params)[0]))
+    if init_params is not None and state.sr_prev is not None:
+        state = state.replace(sr_prev=jnp.zeros_like(state.sr_prev))  # warm start: fresh carry
     # Same reason as step_size: TrainState.create() sets a Python int.
     state = state.replace(step=_as_device_scalar(state.step, int))
 
