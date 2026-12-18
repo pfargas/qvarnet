@@ -27,6 +27,7 @@ dependencies = [
     # Sweep/queue infrastructure (the sibling repo; on clusters: pip install -e ~/runq)
     # "runq",
     "folx>=0.2.22",
+    "equinox>=0.13",
 ]
 
 [tool.uv.sources]

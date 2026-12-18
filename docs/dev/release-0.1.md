@@ -38,6 +38,25 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | 18 | initialisation | The same `rng_seed` draws different initial parameters on CPU and on GPU (last-bit differences in the random transforms), so a seed alone does not reproduce a run across devices. `golden_trace` now stores its initial parameters. | reproducibility |
 | 19 | `vmc/setup.py:230`, `vmc/state.py` | A checkpoint holds step, params and optimiser state only. On resume the walkers restart from `init_positions`, the RNG key restarts from `rng_seed` (so the random stream of the start of the run is replayed) and the adapted step size is lost. Resume also happens silently whenever `checkpoint_path/checkpoints/checkpoint.msgpack` exists. | design |
 
+| 20 | `ansatz/jastrow.py:57` (`OrderedLinear1DJastrow`), `ansatz/analytic.py:31` (`CalogeroSutherlandAnalyticModel`) | Implicit `(N, N)` against `(B, N, N)` broadcasts, not reached by any test before. **Fixed in the Equinox versions** (explicit batch axes, bit-identical). | rule violation |
+| 21 | `ansatz/envelopes.py` | The Linen envelopes have a field named `init` that shadows `Module.init`: `GaussianEnvelope().init(key, x)` raises "float is not callable". Works only inside a parent module. Gone in the Equinox version (`alpha`). | Linen trap |
+
+## Migration log
+
+| Step | State |
+|---|---|
+| `core/component.py`: `Component`, `param`/`const`/`static`, `freeze`, `partition` | done, `tests/core` |
+| `core/named.py`: pytree <-> `{dotted.name: array}`, refuses missing/extra/reshaped names | done, `tests/core` |
+| Leaf components (envelopes, LogJastrow, OrderedLinear1DJastrow, BSplineJastrow, Calogero exact state) | done in `ansatz/_eqx/`; bit-identical to Linen in float32 and float64 (value, d/dx, parameter gradient, closed-form derivatives), `tests/migration` |
+| Networks (CustomDense, MLP, DeepSet, fermion nets, GNN, exponential nets, input layers) | next: needs the key / input-size API decision |
+| LogWavefunction, Hamiltonians, driver, checkpoint format | after the networks |
+
+API changes for users (to go into the 0.1 migration guide):
+- Parameters are set where the component is built: `GaussianEnvelope(alpha=0.3)` (was `init=0.3`),
+  `LogJastrow(n, lam=0.5)` (was `lambda_init=0.5`; `lambda` is a Python keyword).
+- Invalid configurations raise when the component is built, not at its first call (`BSplineJastrow` r_cut/mirror_end).
+- Closed-form derivatives read the parameter as an attribute (`self.coeffs`), not through `self.variables`.
+
 ## Status (updated after the triage)
 
 - Tests moved to `tests/{physics,optim,statistics,api,training,regression}`; convergence runs are marked `slow`
