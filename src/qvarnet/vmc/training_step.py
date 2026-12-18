@@ -7,6 +7,7 @@ import jax
 import jax.numpy as jnp
 from jax.flatten_util import ravel_pytree
 
+from qvarnet.ansatz._eqx.bridge import as_model
 from qvarnet.core.output import split_log_psi
 from qvarnet.optim.qgt import (
     DEFAULT_QGT_CONFIG,
@@ -15,6 +16,7 @@ from qvarnet.optim.qgt import (
     compute_natural_gradient_minsr,
     resolve_qgt_solver,
 )
+from qvarnet.physics.hamiltonian.base import per_sample
 from qvarnet.vmc.state import VMCState
 
 
@@ -34,7 +36,8 @@ def compute_local_energy(
     hamiltonian, params, samples: jnp.ndarray, model_apply: Callable, key=None
 ) -> jnp.ndarray:
     """Compute E_loc(x) = Ĥψ(x)/ψ(x) for all samples. Returns shape (batch,)."""
-    return hamiltonian.local_energy(params, samples, model_apply, key=key).squeeze()
+    e = hamiltonian.local_energy(as_model(params, model_apply), samples, key=key)
+    return per_sample(e, samples.shape[0], "local_energy")
 
 
 @partial(jax.jit, static_argnames=["model_apply"])

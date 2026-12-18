@@ -16,8 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+import equinox as eqx
 import jax.numpy as jnp
-from flax import struct
 
 from qvarnet.physics.hamiltonian.continuous import ContinuousHamiltonian
 
@@ -110,7 +110,6 @@ class PeriodicBoundary:
 # ── Hamiltonian base ──────────────────────────────────────────────────────────
 
 
-@struct.dataclass
 class BoundaryHamiltonian(ContinuousHamiltonian):
     """Base class for Hamiltonians with a configurable boundary condition.
 
@@ -126,7 +125,7 @@ class BoundaryHamiltonian(ContinuousHamiltonian):
         by JAX/Flax.
     """
 
-    boundary: Any = struct.field(pytree_node=False, default=None)
+    boundary: Any = eqx.field(static=True, default=None)
 
     def _min_image(self, dx: jnp.ndarray) -> jnp.ndarray:
         if self.boundary is None or isinstance(self.boundary, NoBoundary):

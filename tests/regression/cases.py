@@ -15,7 +15,6 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 from flax import linen as nn
-from flax import struct
 
 from qvarnet.ansatz.compose import LogWavefunction
 from qvarnet.ansatz.deep_set import DeepSet
@@ -45,7 +44,6 @@ class HardRodJastrow(nn.Module):  # projects/hard-rods/src/hard_rods/qmc.py
         return jnp.sum(jnp.log(jnp.where(mask, jnp.abs(sep), 1.0)), (-2, -1))[..., None]
 
 
-@struct.dataclass
 class HardRodTrapHamiltonian(
     ContinuousHamiltonian
 ):  # projects/hard-rods/src/hard_rods/qmc.py (offset dropped)
@@ -76,7 +74,6 @@ class PeriodicSplineOneBody(nn.Module):  # projects/quasiperiodic-bosons/investi
         return jnp.sum(u, axis=-1, keepdims=True)
 
 
-@struct.dataclass
 class BichromaticLatticeHamiltonian(
     ContinuousHamiltonian
 ):  # projects/quasiperiodic-bosons/helpers.py

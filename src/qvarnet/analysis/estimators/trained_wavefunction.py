@@ -385,8 +385,11 @@ class TrainedWavefunction:
         the FT of ρ₂ − ρρ (needed for trapped systems); see ``kernels.structure_factor``.
         """
         return kernels.structure_factor(
-            self._resolve_samples(samples), self.n_particles,
-            self._k_values(k_values, n_max), self.n_dim, connected=connected,
+            self._resolve_samples(samples),
+            self.n_particles,
+            self._k_values(k_values, n_max),
+            self.n_dim,
+            connected=connected,
         )
 
     def structure_factor_matrix(self, k_values=None, n_max=20, samples=None, connected=True):
@@ -396,8 +399,11 @@ class TrainedWavefunction:
         trapped/inhomogeneous systems, where k ≠ k′ couple). Same arguments.
         """
         return kernels.structure_factor_matrix(
-            self._resolve_samples(samples), self.n_particles,
-            self._k_values(k_values, n_max), self.n_dim, connected=connected,
+            self._resolve_samples(samples),
+            self.n_particles,
+            self._k_values(k_values, n_max),
+            self.n_dim,
+            connected=connected,
         )
 
     def obdm(self, grid, samples=None):

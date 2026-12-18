@@ -6,10 +6,10 @@
    (full SR) and minSR paths see the same clipped values (minSR ≡ full SR still holds).
 """
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 from conftest import make_ho_model
-from flax import struct
 
 from qvarnet import TrainingConfig
 from qvarnet.optim.qgt import QGTConfig, compute_natural_gradient, compute_natural_gradient_minsr
@@ -19,14 +19,13 @@ from qvarnet.vmc.training_step import clip_local_energy, energy_and_grads
 SPIKE = 1e3
 
 
-@struct.dataclass
-class SpikedHamiltonian:
+class SpikedHamiltonian(eqx.Module):
     """HO local energy with +SPIKE on sample 0: a controlled outlier."""
 
     inner: HarmonicOscillatorHamiltonian
 
-    def local_energy(self, params, samples, model_apply, key=None):
-        e = self.inner.local_energy(params, samples, model_apply, key=key).reshape(-1)
+    def local_energy(self, model, samples, key=None):
+        e = self.inner.local_energy(model, samples, key=key).reshape(-1)
         return e.at[0].add(SPIKE)
 
 

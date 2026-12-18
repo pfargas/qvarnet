@@ -19,6 +19,7 @@ import jax.numpy as jnp
 import numpy as np
 from jax import random
 
+from qvarnet.ansatz._eqx.bridge import as_model
 from qvarnet.ansatz.probability import build_prob_fn
 from qvarnet.core.coords import LabCoords
 from qvarnet.sampling import Metropolis
@@ -132,7 +133,7 @@ def evaluate(
             thinning=sampling_config.thinning_factor,
             box_L=sampling_config.box_L or 0.0,
         )
-        e_loc = hamiltonian.local_energy(params, batch, effective_apply, key=lap_key)
+        e_loc = hamiltonian.local_energy(as_model(params, effective_apply), batch, key=lap_key)
         return key, new_pos, jnp.mean(e_loc), jnp.std(e_loc), jnp.mean(acceptance)
 
     e_means, e_stds, accs = [], [], []

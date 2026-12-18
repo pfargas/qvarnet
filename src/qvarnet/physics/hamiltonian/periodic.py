@@ -7,13 +7,12 @@ subclasses :class:`~qvarnet.physics.boundaries.BoundaryHamiltonian`, so periodic
 free space) and reuses the shared ``_min_image`` machinery.
 """
 
+import equinox as eqx
 import jax.numpy as jnp
-from flax import struct
 
 from qvarnet.physics.boundaries import BoundaryHamiltonian
 
 
-@struct.dataclass
 class LatticeBoseHamiltonian(BoundaryHamiltonian):
     """N bosons in a 1D optical lattice with contact interactions.
 
@@ -27,10 +26,10 @@ class LatticeBoseHamiltonian(BoundaryHamiltonian):
     so the box length L is an integer multiple of ``a`` for a consistent PBC system.
     """
 
-    a: float = struct.field(pytree_node=False, default=1.0)  # lattice spacing
+    a: float = eqx.field(static=True, default=1.0)  # lattice spacing
     V0: float = 1.0  # lattice depth
     g: float = 1.0  # contact interaction strength g_1D
-    sigma: float = struct.field(pytree_node=False, default=0.05)  # Gaussian width
+    sigma: float = eqx.field(static=True, default=0.05)  # Gaussian width
 
     def potential_energy(self, samples):
         # samples: (batch, N)
@@ -49,7 +48,6 @@ class LatticeBoseHamiltonian(BoundaryHamiltonian):
         return V_latt + V_int
 
 
-@struct.dataclass
 class PenetrableSphereHamiltonian(BoundaryHamiltonian):
     r"""N "soft" bosons with a pairwise penetrable-sphere (soft-core step) interaction.
 
@@ -68,7 +66,7 @@ class PenetrableSphereHamiltonian(BoundaryHamiltonian):
     phase of the gas.
     """
 
-    n_dim: int = struct.field(pytree_node=False, default=1)
+    n_dim: int = eqx.field(static=True, default=1)
     R: float = 1.0
     V0: float = 1.0
 

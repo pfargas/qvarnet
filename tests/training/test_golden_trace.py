@@ -234,7 +234,9 @@ if __name__ == "__main__":
 
     GOLDEN_DIR.mkdir(parents=True, exist_ok=True)
     for scenario in SCENARIOS:
-        if not _params_path(scenario).is_file():  # never overwritten: the starting point is part of the golden
+        if not _params_path(
+            scenario
+        ).is_file():  # never overwritten: the starting point is part of the golden
             _record_initial_params(scenario)
         trace = trace_of(scenario)
         path = GOLDEN_DIR / f"golden_{scenario}.npz"

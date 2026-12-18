@@ -5,7 +5,6 @@ strength α. The psi-space originals from before the log-only engine migration w
 removed 2026-07-02 (git history has them).
 """
 
-
 from flax import linen as nn
 from jax import numpy as jnp
 

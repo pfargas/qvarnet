@@ -24,6 +24,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from qvarnet.ansatz._eqx.bridge import as_model
 from qvarnet.core.output import split_log_psi  # noqa: E402
 from qvarnet.optim.qgt import (  # noqa: E402
     QGTConfig,
@@ -71,7 +72,9 @@ def quantities(case, apply, params, names_of):
     out["grad_x"] = jax.vmap(jax.grad(single, argnums=1), (None, 0))(params, xs)
 
     for m in case.laplacians:
-        e = case.hamiltonian.replace(laplacian_method=m).local_energy(params, xs, apply, key=KEY)
+        e = case.hamiltonian.replace(laplacian_method=m).local_energy(
+            as_model(params, apply), xs, key=KEY
+        )
         out[f"eloc/{m}"] = e
 
     def put(prefix, tree):

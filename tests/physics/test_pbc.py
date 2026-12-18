@@ -23,6 +23,7 @@ from flax import linen as nn
 
 from qvarnet import SamplingConfig, TrainingConfig, train
 from qvarnet.analysis.estimators.kernels import density_histogram, structure_factor
+from qvarnet.ansatz._eqx.bridge import as_model
 from qvarnet.ansatz.compose import LogWavefunction
 from qvarnet.ansatz.deep_set import DeepSet
 from qvarnet.ansatz.jastrow import LogJastrow
@@ -119,8 +120,8 @@ def test_local_energy_invariant_under_global_shift_by_L():
     params = model.init(jax.random.PRNGKey(2), x)
     H = LatticeBoseHamiltonian(a=L, V0=0.7, g=0.5, sigma=0.8, boundary=PeriodicBoundary(L))
     key = jax.random.PRNGKey(3)
-    e_x = H.local_energy(params, x, model.apply, key=key)
-    e_xL = H.local_energy(params, x + L, model.apply, key=key)
+    e_x = H.local_energy(as_model(params, model.apply), x, key=key)
+    e_xL = H.local_energy(as_model(params, model.apply), x + L, key=key)
     np.testing.assert_allclose(np.asarray(e_x), np.asarray(e_xL), atol=1e-4)
 
 
@@ -254,6 +255,6 @@ def test_sutherland_exact_state_has_constant_local_energy():
     E0 = (np.pi / L) ** 2 * lam**2 * n * (n**2 - 1) / 3
     for impl in ("vectorized", "scan"):
         H = CalogeroSutherlandSinHamiltonian(L=lam, L_box=L, pairwise_impl=impl)
-        e = np.asarray(H.local_energy(params, x, model.apply))
+        e = np.asarray(H.local_energy(as_model(params, model.apply), x))
         assert e.shape == (32,)
         np.testing.assert_allclose(e, E0, rtol=1e-4)

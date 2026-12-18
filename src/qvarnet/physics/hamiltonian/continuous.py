@@ -1,8 +1,8 @@
+import equinox as eqx
 import jax.numpy as jnp
-from flax import struct
 
 from qvarnet.core.coords import CoordMode, LabCoords
-from qvarnet.physics.hamiltonian.base import BaseHamiltonian
+from qvarnet.physics.hamiltonian.base import BaseHamiltonian, per_sample
 from qvarnet.physics.hamiltonian.kinetic import kinetic_log
 from qvarnet.physics.hamiltonian.laplacian import (
     laplacian_central_difference,
@@ -13,7 +13,6 @@ from qvarnet.physics.hamiltonian.laplacian import (
 from qvarnet.physics.particles import Particles
 
 
-@struct.dataclass
 class ContinuousHamiltonian(BaseHamiltonian):
     """Base class for continuous-space Hamiltonians: H = T + V.
 
@@ -31,12 +30,12 @@ class ContinuousHamiltonian(BaseHamiltonian):
     masses throughout.
     """
 
-    laplacian_method: str = struct.field(pytree_node=False, default="forward_ad")
-    coord_mode: CoordMode = struct.field(pytree_node=False, default=None)
-    hutchinson_n_terms: int = struct.field(pytree_node=False, default=10)
-    hutchinson_distribution: str = struct.field(pytree_node=False, default="rademacher")
-    folx_sparsity_threshold: int = struct.field(pytree_node=False, default=0)
-    particles: Particles = struct.field(pytree_node=False, default=None)
+    laplacian_method: str = eqx.field(static=True, default="forward_ad")
+    coord_mode: CoordMode = eqx.field(static=True, default=None)
+    hutchinson_n_terms: int = eqx.field(static=True, default=10)
+    hutchinson_distribution: str = eqx.field(static=True, default="rademacher")
+    folx_sparsity_threshold: int = eqx.field(static=True, default=0)
+    particles: Particles = eqx.field(static=True, default=None)
 
     def _get_laplacian_fn(self):
         method = self.laplacian_method
@@ -56,42 +55,43 @@ class ContinuousHamiltonian(BaseHamiltonian):
             )
         raise ValueError(f"Unknown laplacian_method: {method!r}")
 
-    def _kinetic(self, params, samples, model_apply, key=None):
+    def _kinetic(self, model, samples, key=None):
         """The dispatch point every subclass must route kinetic energy through."""
         weights = self.particles.dof_weights() if self.particles is not None else None
         if self.laplacian_method == "folx":
             return kinetic_log(
-                params,
+                model,
                 samples,
-                model_apply,
                 use_folx=True,
                 sparsity_threshold=self.folx_sparsity_threshold,
                 dof_weights=weights,
                 key=key,
             )
         return kinetic_log(
-            params,
+            model,
             samples,
-            model_apply,
             laplacian_fn=self._get_laplacian_fn(),
             dof_weights=weights,
             key=key,
         )
 
-    def kinetic_local_energy(self, params, samples, model_apply, key=None):
-        return self._kinetic(params, samples, model_apply, key=key)
+    def kinetic_local_energy(self, model, samples, key=None):
+        return self._kinetic(model, samples, key=key)
 
     def potential_energy(self, samples):
         raise NotImplementedError("Subclass must implement potential_energy().")
 
-    def local_energy(self, params, samples, model_apply, key=None):
-        kinetic = self.kinetic_local_energy(params, samples, model_apply, key=key)
+    def local_energy(self, model, samples, key=None):
+        batch = samples.shape[0]
+        kinetic = self.kinetic_local_energy(model, samples, key=key)
         coord_mode = self.coord_mode if self.coord_mode is not None else LabCoords()
         lab_samples = coord_mode.samples_to_lab(samples)
-        return kinetic.squeeze() + self.potential_energy(lab_samples).squeeze()
+        potential = self.potential_energy(lab_samples)
+        return per_sample(kinetic, batch, "kinetic_local_energy") + per_sample(
+            potential, batch, "potential_energy"
+        )
 
 
-@struct.dataclass
 class HarmonicOscillatorHamiltonian(ContinuousHamiltonian):
     omega: float = 1.0
 
@@ -99,13 +99,12 @@ class HarmonicOscillatorHamiltonian(ContinuousHamiltonian):
         return 0.5 * (self.omega**2) * jnp.sum(samples**2, axis=-1)
 
 
-@struct.dataclass
 class NN_OscillatorHamiltonian(ContinuousHamiltonian):
     """Nearest-neighbour harmonic oscillator."""
 
     omega_trap: float = 1.0
     omega_interaction: float = 1.0
-    with_pbc: bool = struct.field(pytree_node=False, default=True)
+    with_pbc: bool = eqx.field(static=True, default=True)
 
     def potential_energy(self, samples):
         trap = 0.5 * (self.omega_trap**2) * jnp.sum(samples**2, axis=-1)
@@ -117,7 +116,6 @@ class NN_OscillatorHamiltonian(ContinuousHamiltonian):
         return trap + nn_term
 
 
-@struct.dataclass
 class SoftCoreHamiltonian(ContinuousHamiltonian):
     R: float = 1.0
     V0: float = 1.0
@@ -127,12 +125,11 @@ class SoftCoreHamiltonian(ContinuousHamiltonian):
         return jnp.where(r < self.R, self.V0, 0.0)
 
 
-@struct.dataclass
 class GrossStructHamiltonian(ContinuousHamiltonian):
     """Electron-nuclear attraction. DoF = n_fermions * 3 (3D)."""
 
-    Z: int = struct.field(pytree_node=False, default=1)
-    n_fermions: int = struct.field(pytree_node=False, default=1)
+    Z: int = eqx.field(static=True, default=1)
+    n_fermions: int = eqx.field(static=True, default=1)
 
     def potential_energy(self, samples):
         pos = samples.reshape(-1, self.n_fermions, 3)
@@ -140,7 +137,6 @@ class GrossStructHamiltonian(ContinuousHamiltonian):
         return -self.Z * jnp.sum(1.0 / (r_i + 1e-12), axis=-1)
 
 
-@struct.dataclass
 class CalogeroSutherlandHamiltonian(ContinuousHamiltonian):
     """Calogero-Sutherland model: particles on a line with inverse-square interactions.
 
@@ -151,15 +147,15 @@ class CalogeroSutherlandHamiltonian(ContinuousHamiltonian):
                                  Time O(B·N²), Memory O(B·N).   Better for large N.
     """
 
-    L: float = struct.field(pytree_node=False, default=1.0)
-    epsilon: float = struct.field(pytree_node=False, default=0.0)
-    omega_trap: float = struct.field(pytree_node=False, default=1.0)
-    pairwise_impl: str = struct.field(pytree_node=False, default="vectorized")
+    L: float = eqx.field(static=True, default=1.0)
+    epsilon: float = eqx.field(static=True, default=0.0)
+    omega_trap: float = eqx.field(static=True, default=1.0)
+    pairwise_impl: str = eqx.field(static=True, default="vectorized")
 
-    def kinetic_local_energy(self, params, samples, model_apply, key=None):
+    def kinetic_local_energy(self, model, samples, key=None):
         # Factor of 2: CS convention is H = -d²/dx² + V (ℏ²/m = 1, not ℏ²/2m = 1).
         # Routed through _kinetic so laplacian_method (incl. "folx") and masses apply here too.
-        return 2 * self._kinetic(params, samples, model_apply, key=key)
+        return 2 * self._kinetic(model, samples, key=key)
 
     def potential_energy(self, samples):
         import jax
@@ -191,7 +187,6 @@ class CalogeroSutherlandHamiltonian(ContinuousHamiltonian):
         return 2 * interaction + trap  # factor 2 cause g = 2L(L-1) in CS convention, not L(L-1)
 
 
-@struct.dataclass
 class CalogeroSutherlandSinHamiltonian(ContinuousHamiltonian):
     """Calogero-Sutherland model on a ring of length ``L_box`` (Sutherland model).
 
@@ -202,16 +197,16 @@ class CalogeroSutherlandSinHamiltonian(ContinuousHamiltonian):
     0 by default).
     """
 
-    L: float = struct.field(pytree_node=False, default=1.0)
-    L_box: float = struct.field(pytree_node=False, default=1.0)
-    epsilon: float = struct.field(pytree_node=False, default=0.0)
-    omega_trap: float = struct.field(pytree_node=False, default=0.0)
-    pairwise_impl: str = struct.field(pytree_node=False, default="vectorized")
+    L: float = eqx.field(static=True, default=1.0)
+    L_box: float = eqx.field(static=True, default=1.0)
+    epsilon: float = eqx.field(static=True, default=0.0)
+    omega_trap: float = eqx.field(static=True, default=0.0)
+    pairwise_impl: str = eqx.field(static=True, default="vectorized")
 
-    def kinetic_local_energy(self, params, samples, model_apply, key=None):
+    def kinetic_local_energy(self, model, samples, key=None):
         # Factor of 2: CS convention is H = -d²/dx² + V (ℏ²/m = 1, not ℏ²/2m = 1).
         # Routed through _kinetic so laplacian_method (incl. "folx") and masses apply here too.
-        return 2 * self._kinetic(params, samples, model_apply, key=key)
+        return 2 * self._kinetic(model, samples, key=key)
 
     def _pair_term(self, diffs):
         lam, L_box = self.L, self.L_box

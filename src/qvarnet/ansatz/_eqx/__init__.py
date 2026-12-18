@@ -5,7 +5,7 @@ Each class here has the same maths as its Linen namesake in ``qvarnet.ansatz``, 
 """
 
 from qvarnet.ansatz._eqx.analytic import CalogeroSutherlandAnalyticModel, LogAnalyticWavefunction
-from qvarnet.ansatz._eqx.bridge import EqxApply
+from qvarnet.ansatz._eqx.bridge import EqxApply, LinenModel, as_model
 from qvarnet.ansatz._eqx.compose import LogWavefunction, PerParticle, Pipe, check_shapes
 from qvarnet.ansatz._eqx.envelopes import GaussianEnvelope, PolynomialEnvelope
 from qvarnet.ansatz._eqx.fermions import FermionicMLP
@@ -17,6 +17,8 @@ __all__ = [
     "DeepSet",
     "Dense",
     "EqxApply",
+    "LinenModel",
+    "as_model",
     "LogWavefunction",
     "PerParticle",
     "Pipe",

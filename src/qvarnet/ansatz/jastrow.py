@@ -120,10 +120,14 @@ class BSplineJastrow(nn.Module):
                 f"r_cut={self.r_cut} > L/2={self.L / 2}: periodic u(r) would not be smooth."
             )
         if self.mirror_end and (self.L is None or abs(self.r_cut - self.L / 2) > 1e-12 * self.L):
-            raise ValueError(f"mirror_end needs a periodic box and r_cut = L/2 (r_cut={self.r_cut}, L={self.L}).")
+            raise ValueError(
+                f"mirror_end needs a periodic box and r_cut = L/2 (r_cut={self.r_cut}, L={self.L})."
+            )
         M = self.n_knots
         dr = self.r_cut / M
-        c_free = self.param("coeffs", nn.initializers.zeros, (M - 1 + self.mirror_end,))  # c_0 .. c_{M-2} (c_{M-1})
+        c_free = self.param(
+            "coeffs", nn.initializers.zeros, (M - 1 + self.mirror_end,)
+        )  # c_0 .. c_{M-2} (c_{M-1})
         c = self._full_coeffs(c_free)  # c_{-1} .. c_{M+1}
 
         dx = self._pair_dx(x)
@@ -142,7 +146,9 @@ class BSplineJastrow(nn.Module):
         g = (jnp.arange(t.size, dtype=jnp.int32).reshape(t.shape) % G)[..., None]
         c_rep = jnp.broadcast_to(c_pad, (G, M + 4))
         u = jnp.sum(w * c_rep[g, i[..., None] + j], axis=-1)  # (..., n, n)
-        u = jnp.where(t < M, u, 0.0)  # u = 0 beyond r_cut (only reached without PBC); mirror_end: u(L/2) = 0 too
+        u = jnp.where(
+            t < M, u, 0.0
+        )  # u = 0 beyond r_cut (only reached without PBC); mirror_end: u(L/2) = 0 too
         mask = jnp.triu(jnp.ones((self.n_particles, self.n_particles), bool), k=1)
         return jnp.sum(jnp.where(mask, u, 0.0), axis=(-2, -1))[..., None]
 
@@ -168,11 +174,17 @@ class BSplineJastrow(nn.Module):
         """Closed-form ∂_a log J and ∂²_a log J, each (..., n_particles). Only on a bound module (apply)."""
         M, dr = self.n_knots, self.r_cut / self.n_knots
         c = self._full_coeffs(jnp.asarray(self.variables["params"]["coeffs"], x.dtype))
-        c = jnp.concatenate([c, jnp.zeros(1, c.dtype)])  # c_{-1}..c_{M+2}: interval i uses c[i..i+3]
+        c = jnp.concatenate(
+            [c, jnp.zeros(1, c.dtype)]
+        )  # c_{-1}..c_{M+2}: interval i uses c[i..i+3]
         # u on [i, i+1) as a cubic a0 + a1 f + a2 f² + a3 f³ in f = t - i (uniform cubic B-spline basis).
         # Elementwise, not a matmul: float32 matmuls on Ampere default to TF32 (~1e-3 relative).
         c0, c1, c2, c3 = c[: M + 1], c[1 : M + 2], c[2 : M + 3], c[3 : M + 4]
-        b1, b2, b3 = (c2 - c0) / 2, (c0 - 2 * c1 + c2) / 2, (-c0 + 3 * c1 - 3 * c2 + c3) / 6  # (M+1,)
+        b1, b2, b3 = (
+            (c2 - c0) / 2,
+            (c0 - 2 * c1 + c2) / 2,
+            (-c0 + 3 * c1 - 3 * c2 + c3) / 6,
+        )  # (M+1,)
         dx = self._pair_dx(x)
         t = jnp.abs(dx) / dr
         i = jnp.clip(jnp.floor(t), 0, M).astype(jnp.int32)

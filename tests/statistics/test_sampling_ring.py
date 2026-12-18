@@ -50,7 +50,9 @@ def cue_samples():
 
 def test_cue_pair_correlation(cue_samples):
     s = cue_samples
-    assert s.min() >= 0.0 and s.max() <= L  # closed: the wrap can return exactly L in float32 (finding 15)
+    assert (
+        s.min() >= 0.0 and s.max() <= L
+    )  # closed: the wrap can return exactly L in float32 (finding 15)
 
     i, j = np.triu_indices(N, k=1)
     d = np.abs(s[:, i] - s[:, j])

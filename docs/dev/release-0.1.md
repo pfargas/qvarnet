@@ -22,7 +22,7 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | 2 | `optim/qgt.py:154`, `:328`, `optim/tdvp.py:38` | `log_derivs - mean` broadcasts `(B, P) - (P,)` implicitly. **Fixed** (`keepdims` / `[None, :]`; bit-identical). | rule violation |
 | 3 | `physics/hamiltonian/kinetic.py:106` | folx broadcasts implicitly inside its own JVP rules; fails under `raise`. **Fixed**: every folx call is wrapped in a local `allow`. | third-party |
 | 4 | `tests/test_bspline_jastrow.py:8` | Sets `rank_promotion="raise"` at import, leaking into every later test file (22 order-dependent failures). **Fixed**: `raise` is set once in `tests/conftest.py`. | test bug |
-| 5 | `physics/hamiltonian/continuous.py:91` | `local_energy` returns `kinetic.squeeze() + V.squeeze()`: with a batch of 1 the result is a scalar, not `(1,)`. | latent shape bug |
+| 5 | `physics/hamiltonian/continuous.py:91` | `local_energy` returns `kinetic.squeeze() + V.squeeze()`: with a batch of 1 the result is a scalar, not `(1,)`. **Fixed** in the Hamiltonian port: `local_energy` returns exactly `(B,)` and accepts `(B,)`, `(B, 1)` or a scalar from `potential_energy`; any other shape raises. | latent shape bug |
 | 6 | `ansatz/compose.py:44,46` | Envelope/Jastrow outputs are `.reshape(log_abs.shape)`: any output with the right number of elements is accepted silently. | latent shape bug |
 | 7 | `ansatz/compose.py:54`, `vmc/setup.py:36` | Periodicity is guessed from slot and type (`isinstance(transform, PeriodicBoundary)`), so a periodic envelope triggers a false warning (filtered in quasiperiodic-bosons). | design |
 | 8 | `physics/hamiltonian/kinetic.py:49` | The analytic-derivative path finds the model through `model_apply.__self__` and calls methods by name string. | design (Linen) |
@@ -52,13 +52,19 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | Networks: Dense, MLP, DeepSet, FermionicMLP, LogAnalyticWavefunction | done in `ansatz/_eqx/`; bit-identical (`tests/migration/test_networks.py`). Built with `in_size` and `key`; the size comes from the boundary (`feature_dim`, `per_particle_dim`) — decided 2026-12-18 |
 | Unused anywhere (projects, tests): HalfSpinNonInteractingFermion and FermionicMLP2ferms (both return ψ, not log ψ), the three LogExponentialMLP* models, SubtractCM, AppendPairwiseDiffs, BoundaryModel. MessagePassingGNN: only `hard-rods/scripts/gnn_poc.py` | **dropped from 0.1** (decided 2026-12-18); still in git history before this commit |
 | LogWavefunction as a composition: terms, maps, `Pipe` (nestable), declared `period`, `box=L` check | done in `ansatz/_eqx/compose.py` (decided 2026-12-18). All 6 regression cases rebuilt from Equinox pieces (`tests/regression/cases_eqx.py`) pass the Linen goldens through the current engine via `EqxApply`. log ψ, ∇ₓ, E_loc (every Laplacian), O, energy gradients: bit-identical. SR / minSR / imaginary time: 1e-14 to 2e-9 relative, inside tolerance. Likely cause (not verified): parameters are flattened in a different order (Linen sorts slot names, Equinox follows the term order), so the S matrix is permuted and the solve rounds differently |
-| LogWavefunction, Hamiltonians, driver, checkpoint format | after the networks |
+| Hamiltonians: `flax.struct` -> `eqx.Module`; `local_energy(model, x, key=None)` | done. The engine wraps its `(params, apply)` with `as_model` (`ansatz/_eqx/bridge.py`) until the driver takes Equinox models; the `__self__` introspection now lives only in `LinenModel`, removed with Linen. Regression: Linen path bit-identical (318/318), Equinox path unchanged; slow suite passes |
+| Driver, TrainState, checkpoint format, removing Linen | next |
 
 API changes for users (to go into the 0.1 migration guide):
 - Parameters are set where the component is built: `GaussianEnvelope(alpha=0.3)` (was `init=0.3`),
   `LogJastrow(n, lam=0.5)` (was `lambda_init=0.5`; `lambda` is a Python keyword).
 - Invalid configurations raise when the component is built, not at its first call (`BSplineJastrow` r_cut/mirror_end).
 - Closed-form derivatives read the parameter as an attribute (`self.coeffs`), not through `self.variables`.
+- Hamiltonians: delete the `@struct.dataclass` line (subclassing is enough) and write
+  `eqx.field(static=True, default=...)` for `struct.field(pytree_node=False, default=...)`. `.replace(...)` still works.
+- `ham.local_energy(model, x, key=None)` and `ham.kinetic_local_energy(model, x)` take the model itself
+  (was `(params, x, model.apply)`). Any callable `model(x)` works, e.g. `lambda x: f(params, x)`.
+- `potential_energy` may return `(B,)`, `(B, 1)` or a scalar; any other shape now raises instead of broadcasting.
 
 ## Status (updated after the triage)
 

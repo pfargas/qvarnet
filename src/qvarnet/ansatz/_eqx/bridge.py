@@ -23,3 +23,37 @@ class EqxApply:
 
     def analytic_parts(self):
         return self.model.analytic_parts() if hasattr(self.model, "analytic_parts") else []
+
+
+class LinenModel:
+    """A Linen ``(params, apply)`` pair as a model ``m(x)``, the shape Hamiltonians now take. Removed with Linen.
+
+    Closed-form derivatives are offered only when ``apply`` is a module's own ``apply`` (as before the port: a
+    coordinate wrapper around it has no ``__self__`` and falls back to autodiff for everything).
+    """
+
+    def __init__(self, params, apply):
+        self.params, self.apply = params, apply
+
+    def __call__(self, x):
+        return self.apply(self.params, x)
+
+    def analytic_parts(self):
+        owner = getattr(self.apply, "__self__", None)
+        return (
+            owner.analytic_parts() if owner is not None and hasattr(owner, "analytic_parts") else []
+        )
+
+    def analytic_derivs(self, x):
+        return self.apply(self.params, x, method="analytic_derivs")
+
+    def log_abs_ad(self, x):
+        return self.apply(self.params, x, method="log_abs_ad")
+
+
+def as_model(params, apply):
+    """The engine's ``(params, apply)`` as a model: an Equinox model rebuilt from ``EqxApply``, else ``LinenModel``."""
+    owner = getattr(apply, "__self__", None)
+    if isinstance(owner, EqxApply):
+        return combine(params, owner.rest)
+    return LinenModel(params, apply)

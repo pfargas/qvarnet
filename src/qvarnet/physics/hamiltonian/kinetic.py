@@ -24,9 +24,8 @@ from qvarnet.physics.hamiltonian.laplacian import laplacian_forward_ad
 
 
 def kinetic_log(
-    params,
+    model,
     samples,
-    model_apply,
     *,
     laplacian_fn=None,
     use_folx=False,
@@ -36,6 +35,7 @@ def kinetic_log(
 ):
     """T = -1/2 Σ_k w_k (∂²_k log|ψ| + (∂_k log|ψ|)²), dispatched on the configured method.
 
+    model:       callable, ``model(x)`` -> log ψ (``(log_abs, phase)`` or log_abs (..., 1) / (...,))
     samples:     (batch, dof)
     laplacian_fn: AD branch only — a function from ``laplacian.py`` (default forward_ad)
     use_folx:    select the forward-Laplacian branch (requires the ``folx`` package)
@@ -45,19 +45,18 @@ def kinetic_log(
     returns:     (batch,)
     """
     # Parts with closed-form derivatives (``derivs``, e.g. BSplineJastrow) are taken analytically,
-    # the rest by the method below. Needs model_apply = module.apply (coordinate wrappers: no).
-    model = getattr(model_apply, "__self__", None)
-    if model is not None and hasattr(model, "analytic_parts") and model.analytic_parts():
-        extra = model_apply(params, samples, method="analytic_derivs")  # (∂_k, ∂²_k), (batch, dof) each
+    # the rest by the method below. The model offers this through analytic_parts / analytic_derivs / log_abs_ad.
+    if hasattr(model, "analytic_parts") and model.analytic_parts():
+        extra = model.analytic_derivs(samples)  # (∂_k, ∂²_k), (batch, dof) each
         assert extra[0].shape == extra[1].shape == samples.shape, (extra[0].shape, samples.shape)
 
         def log_psi(x):
-            return model_apply(params, x[None], method="log_abs_ad").squeeze()
+            return model.log_abs_ad(x[None]).squeeze()
     else:
         extra = None
 
         def log_psi(x):
-            return split_log_psi(model_apply(params, x[None]))[0].squeeze()  # x: (dof,) -> scalar
+            return split_log_psi(model(x[None]))[0].squeeze()  # x: (dof,) -> scalar
 
     if use_folx:
         return _kinetic_folx(log_psi, samples, sparsity_threshold, dof_weights, extra)

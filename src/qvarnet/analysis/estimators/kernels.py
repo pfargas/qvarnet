@@ -242,8 +242,11 @@ def obdm_grid(log_psi, samples, grid, n_particles, n_dim=1, phase=None):
         rep = np.repeat(s[:, None, :], G, axis=1)  # (M, G, N)
         rep[:, :, p] = grid[None, :]  # replace particle p by each grid point x′
         ratio = _psi_ratio(
-            log_psi, phase, rep.reshape(M * G, n_particles),
-            np.repeat(log0, G), None if phase0 is None else np.repeat(phase0, G),
+            log_psi,
+            phase,
+            rep.reshape(M * G, n_particles),
+            np.repeat(log0, G),
+            None if phase0 is None else np.repeat(phase0, G),
         ).reshape(M, G)
         np.add.at(rho, idx, ratio)  # rho[bin(x), :] += ratio
     rho /= M * width
