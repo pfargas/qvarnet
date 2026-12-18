@@ -62,9 +62,11 @@ def test_minsr_matches_full_sr_same_reg():
 def test_minsr_trains_end_to_end(tmp_path):
     result = train(
         shape=(64, 1),
-        # seed 1: from Equinox's seed-0 draw this run sticks at E ~ 7.1, while seeds 1-3 and the draw the Linen
-        # version of this test used all reach E = 0.500 (checked 2026-12-18). A start-point sensitivity of the
-        # test, not of minSR: E0 = 0.5 is reached from every other start.
+        # seed 1, not 0: from Equinox's seed-0 draw the run reaches E ~ 1.5 at epoch 10, then grows a second lobe of
+        # |psi| at x ~ -5 behind a near-node (|psi|^2 ratio ~ e^-24) that Metropolis at step 0.6 cannot cross; walkers
+        # that end up there carry huge E_loc and the run drifts to E ~ 7 (Cholesky SR: ~10). The gradient never sees
+        # unsampled regions, so nothing stops such a lobe from forming. Seeds 1-3 and the draw the Linen version of
+        # this test used reach E = 0.500. Checked 2026-12-18; a property of this setup, not of the migration.
         model=make_ho_model(1, seed=1),
         optimizer=optax.sgd(0.02),  # classic SR update rule; keep in sync with qgt lr
         hamiltonian=HarmonicOscillatorHamiltonian(omega=1.0),
