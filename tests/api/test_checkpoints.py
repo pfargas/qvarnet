@@ -10,8 +10,9 @@ import optax
 import pytest
 from conftest import make_ho_model
 
-import qvarnet.ansatz._eqx as E
+import qvarnet.ansatz as E
 from qvarnet import TrainingConfig, train
+from qvarnet.ansatz.functional import Functional
 from qvarnet.core.named import to_named
 from qvarnet.core.serialization import CHECKPOINT, FINAL, load_checkpoint, save_checkpoint
 from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
@@ -34,13 +35,13 @@ def _model(hidden=8):
 
 def _stepped_state(model, tx=None):
     """One optimizer step in, so opt_state and step are not at their initial values."""
-    b = E.EqxApply(model)
+    b = Functional(model)
     state = VMCState.create(apply_fn=b.apply, params=b.params, tx=tx or optax.adam(1e-2))
     return state.apply_gradients(grads=jax.tree.map(jnp.ones_like, b.params))
 
 
 def _fresh(model, tx=None):
-    b = E.EqxApply(model)
+    b = Functional(model)
     return VMCState.create(apply_fn=b.apply, params=b.params, tx=tx or optax.adam(1e-2))
 
 
@@ -93,7 +94,7 @@ def test_old_msgpack_next_to_missing_npz_raises(tmp_path):
 @pytest.fixture(scope="module")
 def finished_run(tmp_path_factory):
     path = str(tmp_path_factory.mktemp("run"))
-    model = make_ho_model()
+    model = make_ho_model(2)
     result = train(
         shape=(32, 2),
         model=model,
@@ -128,35 +129,70 @@ def test_load_run_missing_file_raises(finished_run):
 
 
 def test_convert_pre_01_checkpoint(tmp_path):
-    """A Linen LogWavefunction + chain(clip, adam) state, written by Flax as the old code did, converted."""
+    """A pre-0.1 file (Flax TrainState with Linen-named parameters, chain(clip, adam) state), written by Flax as
+    the old code did, converted to the 0.1 format for the same ansatz built from qvarnet components."""
     flax = pytest.importorskip("flax")
     from flax.training import train_state
 
-    from qvarnet.ansatz import GaussianEnvelope, LogWavefunction
-    from qvarnet.ansatz.mlp import MLP
-
+    new = _model()  # MLP(2 -> 8 -> 1) + Gaussian envelope
+    k = iter(jax.random.split(K, 8))
+    linen_params = {  # how the Linen LogWavefunction(network=MLP([8]), envelope=GaussianEnvelope()) named them
+        "params": {
+            "network": {
+                "CustomDense_0": {
+                    "kernel": jax.random.normal(next(k), (2, 8)),
+                    "bias": jax.random.normal(next(k), (8,)),
+                },
+                "CustomDense_1": {
+                    "kernel": jax.random.normal(next(k), (8, 1)),
+                    "bias": jax.random.normal(next(k), (1,)),
+                },
+            },
+            "envelope": {"alpha": jax.random.normal(next(k), ())},
+        }
+    }
     tx = optax.chain(optax.clip_by_global_norm(1.0), optax.adam(1e-2))
-    linen = LogWavefunction(network=MLP(hidden=[8]), envelope=GaussianEnvelope())
-    params = linen.init(K, jnp.ones((4, 2)))
-    old = train_state.TrainState.create(apply_fn=linen.apply, params=params, tx=tx)
-    old = old.apply_gradients(grads=jax.tree.map(lambda a: 0.1 * jnp.ones_like(a), params))
+    old = train_state.TrainState.create(apply_fn=None, params=linen_params, tx=tx)
+    old = old.apply_gradients(grads=jax.tree.map(lambda a: 0.1 * jnp.ones_like(a), linen_params))
     old_file = tmp_path / "old" / "checkpoints" / "final_state.msgpack"
     old_file.parent.mkdir(parents=True)
     old_file.write_bytes(flax.serialization.to_bytes(old))
 
-    new = _model()
     out = tmp_path / "new" / "checkpoints" / "final_state.npz"
-    state = convert_checkpoint(
+    convert_checkpoint(
         old_file, out, new, tx, slots={"network": "terms[0]", "envelope": "terms[1]"}
     )
 
     loaded = load_checkpoint(_fresh(new, tx), str(tmp_path / "new"), filename="final_state.npz")
-    assert int(loaded.step) == 1 and _trees_equal(loaded.params, state.params)
-    x = jax.random.normal(jax.random.PRNGKey(3), (5, 2))
-    m = E.EqxApply(new)
-    np.testing.assert_array_equal(m.apply(loaded.params, x)[0], linen.apply(old.params, x)[0])
-    # Adam's first moment of the kernel, through the rename
-    mu_old = np.asarray(old.opt_state[1][0].mu["params"]["network"]["CustomDense_0"]["kernel"])
+    assert int(loaded.step) == 1
+    p, o = to_named(loaded.params), to_named(loaded.opt_state)
+    lp = old.params["params"]
     np.testing.assert_array_equal(
-        to_named(loaded.opt_state)["[1][0].mu.terms[0].layers[0].kernel"], mu_old
+        p["terms[0].layers[1].kernel"], lp["network"]["CustomDense_1"]["kernel"]
     )
+    np.testing.assert_array_equal(p["terms[1].alpha"], lp["envelope"]["alpha"])
+    mu = old.opt_state[1][0].mu["params"]["network"]["CustomDense_0"][
+        "kernel"
+    ]  # Adam's first moment, renamed
+    np.testing.assert_array_equal(o["[1][0].mu.terms[0].layers[0].kernel"], mu)
+    assert int(o["[1][0].count"]) == 1
+
+
+def test_convert_refuses_an_unknown_slot(tmp_path):
+    flax = pytest.importorskip("flax")
+    from flax.training import train_state
+
+    tx = optax.adam(1e-2)
+    linen_params = {"params": {"jastrow": {"lambda": jnp.ones(())}}}
+    old = train_state.TrainState.create(apply_fn=None, params=linen_params, tx=tx)
+    f = tmp_path / "checkpoints" / "x.msgpack"
+    f.parent.mkdir()
+    f.write_bytes(flax.serialization.to_bytes(old))
+    with pytest.raises(KeyError, match="jastrow"):
+        convert_checkpoint(
+            f,
+            tmp_path / "new" / "checkpoints" / "x.npz",
+            _model(),
+            tx,
+            slots={"network": "terms[0]"},
+        )

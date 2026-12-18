@@ -9,8 +9,8 @@ imbalance, H = -Σ_i 1/(2 m_i) ∇²_i + V, written as-is on the Hamiltonian:
     H = SomeHamiltonian(..., particles=Particles(n=3, n_dim=1, masses=(1.0, 1.0, 5.0)))
 
 Samples everywhere stay flat; only the kinetic energy consumes the per-dof weights.
-Frozen + hashable (masses is a tuple), so it is safe as a static (``pytree_node=False``)
-field on a ``flax.struct`` Hamiltonian. Future per-particle attributes (species labels,
+Frozen + hashable (masses is a tuple), so it is safe as a static field
+(``eqx.field(static=True)``) of a Hamiltonian. Future per-particle attributes (species labels,
 charges) belong here too.
 """
 

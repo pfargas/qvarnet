@@ -10,24 +10,14 @@ and rho_2 integrates to N(N-1), not N^2, so the distribution of one pair's dista
 expected histogram is n_pairs * (2/L) * g(r) * N/(N-1) * dr per sample.
 """
 
-import jax
-import jax.numpy as jnp
 import numpy as np
 import pytest
-from flax import linen as nn
 
 from qvarnet.analysis.estimators.trained_wavefunction import TrainedWavefunction
-from qvarnet.ansatz.compose import LogWavefunction
-from qvarnet.ansatz.jastrow import LogJastrow
-from qvarnet.physics.boundaries import PeriodicBoundary
+from qvarnet.ansatz import LogJastrow, LogWavefunction
+from qvarnet.ansatz.functional import functional
 
 N, L = 5, 5.0
-
-
-class Zero(nn.Module):
-    @nn.compact
-    def __call__(self, x):
-        return jnp.zeros(x.shape[:-1] + (1,), x.dtype)
 
 
 def g_exact(r):
@@ -37,11 +27,9 @@ def g_exact(r):
 
 @pytest.fixture(scope="module")
 def cue_samples():
-    model = LogWavefunction(
-        network=Zero(), transform=PeriodicBoundary(L), jastrow=LogJastrow(n_particles=N, L=L)
-    )
-    params = model.init(jax.random.PRNGKey(0), jnp.zeros((1, N)))
-    assert float(params["params"]["jastrow"]["lambda"]) == 1.0
+    model = LogWavefunction((LogJastrow(N, L=L),), box=L)  # |ψ|² = Π|sin(π x_ij / L)|²: the CUE
+    params = functional(model)[0]
+    assert float(model.terms[0].lam) == 1.0
     wf = TrainedWavefunction(model, params, n_particles=N, box_L=L, seed=3)
     return np.asarray(
         wf.sample(n_chains=512, n_steps=1600, burn_in=200, step_size=0.6, diagnose=False)

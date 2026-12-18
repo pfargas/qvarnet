@@ -9,7 +9,7 @@
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from conftest import make_ho_model
+from conftest import fn, make_ho_model
 
 from qvarnet import TrainingConfig
 from qvarnet.optim.qgt import QGTConfig, compute_natural_gradient, compute_natural_gradient_minsr
@@ -30,11 +30,11 @@ class SpikedHamiltonian(eqx.Module):
 
 
 def _setup(M=12, dof=3):
-    model = make_ho_model()
+    model = make_ho_model(dof)
     key = jax.random.PRNGKey(0)
     batch = jax.random.normal(key, (M, dof)) * 0.5
-    params = model.init(key, jnp.ones((1, dof)))
-    return model, params, batch
+    params, apply = fn(model)
+    return apply, params, batch
 
 
 def _flat(tree):
@@ -52,19 +52,19 @@ def test_clip_function():
 
 
 def test_wide_window_equals_unclipped():
-    model, params, batch = _setup()
+    apply, params, batch = _setup()
     ham = HarmonicOscillatorHamiltonian(omega=1.0)
-    E0, s0, el0, g0 = energy_and_grads(ham, params, batch, model.apply)
-    E1, s1, el1, g1 = energy_and_grads(ham, params, batch, model.apply, clip_scale=1e6)
+    E0, s0, el0, g0 = energy_and_grads(ham, params, batch, apply)
+    E1, s1, el1, g1 = energy_and_grads(ham, params, batch, apply, clip_scale=1e6)
     assert jnp.allclose(E0, E1) and jnp.allclose(s0, s1) and jnp.allclose(el0, el1)
     assert jnp.allclose(_flat(g0), _flat(g1), rtol=1e-5, atol=1e-7)
 
 
 def test_outlier_clipped_in_gradient_only():
-    model, params, batch = _setup()
+    apply, params, batch = _setup()
     ham = SpikedHamiltonian(HarmonicOscillatorHamiltonian(omega=1.0))
-    E0, s0, el0, g0 = energy_and_grads(ham, params, batch, model.apply)
-    E1, s1, el1, g1 = energy_and_grads(ham, params, batch, model.apply, clip_scale=5.0)
+    E0, s0, el0, g0 = energy_and_grads(ham, params, batch, apply)
+    E1, s1, el1, g1 = energy_and_grads(ham, params, batch, apply, clip_scale=5.0)
 
     # Reported quantities are unclipped and identical.
     assert jnp.allclose(E0, E1) and jnp.allclose(s0, s1) and jnp.allclose(el0, el1)
@@ -74,9 +74,9 @@ def test_outlier_clipped_in_gradient_only():
 
     # minSR fed the clipped E_loc reproduces full SR on the clipped-loss gradient.
     cfg = QGTConfig(solver="cholesky", regularization=1e-2)
-    full, _, _ = compute_natural_gradient(params, batch, model.apply, g1, cfg)
+    full, _, _ = compute_natural_gradient(params, batch, apply, g1, cfg)
     minsr, _, _ = compute_natural_gradient_minsr(
-        params, batch, clip_local_energy(el1, 5.0), model.apply, cfg
+        params, batch, clip_local_energy(el1, 5.0), apply, cfg
     )
     rel = float(jnp.max(jnp.abs(minsr - full)) / (jnp.max(jnp.abs(full)) + 1e-12))
     assert rel < 2e-2, rel

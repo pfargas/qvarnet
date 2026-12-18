@@ -24,7 +24,7 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | 4 | `tests/test_bspline_jastrow.py:8` | Sets `rank_promotion="raise"` at import, leaking into every later test file (22 order-dependent failures). **Fixed**: `raise` is set once in `tests/conftest.py`. | test bug |
 | 5 | `physics/hamiltonian/continuous.py:91` | `local_energy` returns `kinetic.squeeze() + V.squeeze()`: with a batch of 1 the result is a scalar, not `(1,)`. **Fixed** in the Hamiltonian port: `local_energy` returns exactly `(B,)` and accepts `(B,)`, `(B, 1)` or a scalar from `potential_energy`; any other shape raises. | latent shape bug |
 | 6 | `ansatz/compose.py:44,46` | Envelope/Jastrow outputs are `.reshape(log_abs.shape)`: any output with the right number of elements is accepted silently. | latent shape bug |
-| 7 | `ansatz/compose.py:54`, `vmc/setup.py:36` | Periodicity is guessed from slot and type (`isinstance(transform, PeriodicBoundary)`), so a periodic envelope triggers a false warning (filtered in quasiperiodic-bosons). | design |
+| 7 | `ansatz/compose.py:54`, `vmc/setup.py:36` | Periodicity is guessed from slot and type (`isinstance(transform, PeriodicBoundary)`), so a periodic envelope triggers a false warning (filtered in quasiperiodic-bosons). **Fixed** by declared periods: `LogWavefunction(box=L)` accepts any L-periodic term and rejects the rest when it is built. | design |
 | 8 | `physics/hamiltonian/kinetic.py:49` | The analytic-derivative path finds the model through `model_apply.__self__` and calls methods by name string. | design (Linen) |
 | 9 | folx on splines | `floor` and `rem` are not in folx's registry: folx falls back to a full Hessian for `PeriodicSplineOneBody`/`BSplineJastrow`. | performance |
 | 10 | `physics/hamiltonian/*` | Hamiltonians are `flax.struct` dataclasses: part of the migration surface. | migration |
@@ -39,6 +39,7 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | 19 | `vmc/setup.py:230`, `vmc/state.py` | A checkpoint holds step, params and optimiser state only. On resume the walkers restart from `init_positions`, the RNG key restarts from `rng_seed` (so the random stream of the start of the run is replayed) and the adapted step size is lost. Resume also happens silently whenever `checkpoint_path/checkpoints/checkpoint.msgpack` exists. | design |
 
 | 20 | `ansatz/jastrow.py:57` (`OrderedLinear1DJastrow`), `ansatz/analytic.py:31` (`CalogeroSutherlandAnalyticModel`) | Implicit `(N, N)` against `(B, N, N)` broadcasts, not reached by any test before. **Fixed in the Equinox versions** (explicit batch axes, bit-identical). | rule violation |
+| 23 | `core/component.py` (`param`) | Scalar parameters from a Python float (`GaussianEnvelope(alpha=0.1)`) were weakly typed; optax returns them strong, so the jit signature changed after the first step and the training step compiled 3 times instead of once. Caught by `tests/api/test_no_retrace.py`. **Fixed**: `param()` stores strongly typed arrays; `tests/core/test_component.py::test_params_are_never_weakly_typed`. | performance |
 | 22 | `physics/hamiltonian/kinetic.py:22` | Imported `qvarnet.ansatz.output`: a physics -> ansatz layer violation and an import cycle that only worked because `qvarnet/__init__` imported `ansatz` first. `scripts/check_layers.py` reported it, but its last line ("Layer order ...") is printed on success and failure alike. **Fixed**: `output.py` moved to `core/`. | structure |
 | 21 | `ansatz/envelopes.py` | The Linen envelopes have a field named `init` that shadows `Module.init`: `GaussianEnvelope().init(key, x)` raises "float is not callable". Works only inside a parent module. Gone in the Equinox version (`alpha`). | Linen trap |
 
@@ -57,7 +58,10 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | `VMCState` without Flax (`eqx.Module`; same update as `TrainState`) | done |
 | Checkpoint format `qvarnet-checkpoint-1`: one `.npz`, `step`, `params:<name>`, `opt_state:<name>` | done (`core/serialization.py`). Finding 14 fixed: `load_run` reads `final_state.npz` (always written) and raises if the file is missing. Old `.msgpack` next to a missing `.npz` raises instead of silently starting over. Walkers / RNG key / MCMC step size are still not saved: resume behaviour unchanged (walkers re-initialised and warmed up) |
 | `convert_checkpoint(old, new, model, optimizer, slots)` | done (`vmc/convert.py`); tested on a file written by Flax: same log ψ, Adam moments in the right fields. Needs flax only to read the old file |
-| Removing Linen; tests on Equinox models; goldens re-keyed | next |
+| Removing Linen | done. `qvarnet.ansatz` holds the Equinox components under their public names; flax is no longer a dependency (extra `convert`, and the test group, for reading pre-0.1 checkpoints). Regression goldens and trace starting parameters re-keyed to Equinox names, **values untouched** (370 + 21 arrays, checked equal): they still hold the numbers recorded with Linen. Traces bit-identical; regression within tolerance as before |
+| Tests removed with Linen | `tests/migration/*` (Linen vs Equinox comparisons: their job is done, the goldens keep the guarantee); `test_pbc_consistency.py` (finding 7, resolved by declared periods; both cases are in `test_composition.py`); `test_logwavefunction_default_transform` (a Linen frozen-module bug) |
+| `test_minsr_trains_end_to_end` | now `make_ho_model(1, seed=1)`. Checked: from the parameters Linen drew, the current code reaches E = 0.50009; Equinox seeds 1-3 reach 0.5000; seed 0 sticks at E ~ 7.1. Start-point sensitivity of the test, not a regression |
+| Examples, notebooks, explainers, README | still on the Linen API: rewritten in the docs phase |
 
 API changes for users (to go into the 0.1 migration guide):
 - Parameters are set where the component is built: `GaussianEnvelope(alpha=0.3)` (was `init=0.3`),
@@ -69,6 +73,11 @@ API changes for users (to go into the 0.1 migration guide):
 - `ham.local_energy(model, x, key=None)` and `ham.kinetic_local_energy(model, x)` take the model itself
   (was `(params, x, model.apply)`). Any callable `model(x)` works, e.g. `lambda x: f(params, x)`.
 - `potential_energy` may return `(B,)`, `(B, 1)` or a scalar; any other shape now raises instead of broadcasting.
+- Models: `LogWavefunction((term, term, ...), box=L)` replaces `LogWavefunction(network=, envelope=, jastrow=,
+  transform=, n_particles=)`; `Pipe(PeriodicBoundary(L), PerParticle(N), DeepSet(...))` replaces `transform=` and
+  the internal reshape. Networks take `in_size` and `key`. A model is called directly: `psi(x)`, no `init`/`apply`.
+- `evaluate(model, params, ...)`, `TrainedWavefunction(model, params, ...)`: `params` is the trainable part,
+  `qvarnet.ansatz.functional.functional(model)[0]` or `result.final_params`.
 - Checkpoints are `.npz` (`checkpoint.npz`, `final_state.npz`, `nan_checkpoint.npz`), readable with `numpy.load`.
   Old runs: `qvarnet.vmc.convert_checkpoint(...)`. `load_run(path, model)` now reads the final state by default and
   raises when the file is missing (it used to return freshly initialised parameters).

@@ -7,7 +7,7 @@ import jax
 import jax.numpy as jnp
 from jax.flatten_util import ravel_pytree
 
-from qvarnet.ansatz._eqx.bridge import as_model
+from qvarnet.ansatz.functional import as_model
 from qvarnet.core.output import split_log_psi
 from qvarnet.optim.qgt import (
     DEFAULT_QGT_CONFIG,

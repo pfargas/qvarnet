@@ -13,10 +13,10 @@ arbitrary fixed distribution.
 import jax
 import jax.numpy as jnp
 import numpy as np
-from conftest import make_ho_model
-from flax import linen as nn
+from conftest import fn, make_ho_model
 
 from qvarnet.ansatz.probability import build_prob_fn
+from qvarnet.core.component import Component
 from qvarnet.optim import imaginary_time_step, tdvp_residual
 from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
 from qvarnet.sampling.kernel import mh_chain
@@ -42,60 +42,59 @@ def sample_psi2(model_apply, params, key, n_chains, dof, n_steps=200, step_size=
 
 
 def test_residual_zero_at_exact_eigenstate():
-    class GaussianLogPsi(nn.Module):
+    class GaussianLogPsi(Component):
         """Exact HO ground state log|ψ| = -½ Σ x²  (E_loc ≡ 0.5/dof, zero variance)."""
 
-        @nn.compact
+        period = None
+
         def __call__(self, x):
             return -0.5 * jnp.sum(x**2, axis=-1, keepdims=True)
 
     model = GaussianLogPsi()
-    variables = model.init(jax.random.PRNGKey(0), jnp.ones((1, 1)))
+    variables, apply = fn(model)
     ham = HarmonicOscillatorHamiltonian(omega=1.0)
     batch = jax.random.normal(jax.random.PRNGKey(1), (256, 1)) * np.sqrt(0.5)
-    e_loc = compute_local_energy(ham, variables, batch, model.apply)
-    r2, var, _ = tdvp_residual(variables, batch, e_loc, model.apply)
+    e_loc = compute_local_energy(ham, variables, batch, apply)
+    r2, var, _ = tdvp_residual(variables, batch, e_loc, apply)
     assert var < 1e-8  # exact eigenstate → zero local-energy variance
     assert r2 < 1e-6
 
 
 def test_residual_positive_for_generic_model():
     dof = 2
-    model = make_ho_model()
-    params = model.init(jax.random.PRNGKey(0), jnp.ones((1, dof)))
+    model = make_ho_model(dof)
+    params, apply = fn(model)
     ham = HarmonicOscillatorHamiltonian(omega=1.0)
     # M = 512 > P (~337) so the full QGT is SPD and well-conditioned at ε=1e-4.
-    batch = sample_psi2(model.apply, params, jax.random.PRNGKey(2), n_chains=512, dof=dof)
-    e_loc = compute_local_energy(ham, params, batch, model.apply)
-    r2, var, captured = tdvp_residual(params, batch, e_loc, model.apply, regularization=1e-4)
+    batch = sample_psi2(apply, params, jax.random.PRNGKey(2), n_chains=512, dof=dof)
+    e_loc = compute_local_energy(ham, params, batch, apply)
+    r2, var, captured = tdvp_residual(params, batch, e_loc, apply, regularization=1e-4)
     assert np.isfinite(captured) and np.isfinite(r2)
     assert var > 1e-6 and r2 >= 0.0 and captured >= -1e-8
 
 
 def test_imaginary_time_step_reduces_energy():
     dof = 2
-    model = make_ho_model()
-    params = model.init(jax.random.PRNGKey(0), jnp.ones((1, dof)))
+    model = make_ho_model(dof)
+    params, apply = fn(model)
     ham = HarmonicOscillatorHamiltonian(omega=1.0)
     key = jax.random.PRNGKey(3)
 
     def energy(p, batch):
-        return float(jnp.mean(compute_local_energy(ham, p, batch, model.apply)))
+        return float(jnp.mean(compute_local_energy(ham, p, batch, apply)))
 
     key, sk = jax.random.split(key)
-    batch0 = sample_psi2(model.apply, params, sk, n_chains=512, dof=dof)
+    batch0 = sample_psi2(apply, params, sk, n_chains=512, dof=dof)
     e0 = energy(params, batch0)
 
     # Re-sample from the *current* |ψ_θ|² each step: SR ≡ imaginary-time TDVP descends the
     # variational energy only when the samples track the evolving wavefunction.
     for _ in range(5):
         key, sk = jax.random.split(key)
-        batch = sample_psi2(model.apply, params, sk, n_chains=512, dof=dof)
-        e_loc = compute_local_energy(ham, params, batch, model.apply)
-        params = imaginary_time_step(
-            params, batch, e_loc, model.apply, dt=0.05, regularization=1e-3
-        )
+        batch = sample_psi2(apply, params, sk, n_chains=512, dof=dof)
+        e_loc = compute_local_energy(ham, params, batch, apply)
+        params = imaginary_time_step(params, batch, e_loc, apply, dt=0.05, regularization=1e-3)
 
     key, sk = jax.random.split(key)
-    batch_f = sample_psi2(model.apply, params, sk, n_chains=512, dof=dof)
+    batch_f = sample_psi2(apply, params, sk, n_chains=512, dof=dof)
     assert energy(params, batch_f) < e0  # imaginary-time TDVP descends toward the ground state

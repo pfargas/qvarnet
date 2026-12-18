@@ -37,9 +37,9 @@ class TrainedWavefunction:
     """A trained wavefunction ψ(x) with params, coordinates and box baked in.
 
     Args:
-        model: the ansatz (Equinox, or Linen until it is removed), lab coords ``(..., N*d) -> log ψ``.
-        params: its trainable parameters (``result.final_params``; Linen: the variables dict from ``model.init`` /
-            ``TrainResult.best_params()`` / ``load_run().params``).
+        model: the ansatz, lab coords ``(..., N*d) -> log ψ``.
+        params: its trainable parameters (``result.final_params``,
+            ``TrainResult.best_params()`` or ``load_run().params``).
         n_particles: number of physical particles N.
         n_dim: spatial dimension (currently 1).
         coord_mode: ``LabCoords()`` (default) or ``JacobiCoords(...)``. Must

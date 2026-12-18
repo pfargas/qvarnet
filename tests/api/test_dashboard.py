@@ -11,7 +11,7 @@ from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
 def test_dashboard_builds_and_saves(tmp_path):
     result = train(
         shape=(32, 2),
-        model=make_ho_model(),
+        model=make_ho_model(2),
         optimizer=optax.adam(1e-2),
         hamiltonian=HarmonicOscillatorHamiltonian(omega=1.0),
         training_config=TrainingConfig(n_epochs=30, rng_seed=0, checkpoint_path=str(tmp_path)),

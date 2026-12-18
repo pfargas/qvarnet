@@ -13,9 +13,8 @@ rewrite:
   rods_ordered_warm 1d-ordered MH + block-adaptive warmup (the ordered branch)
 
 The starting parameters are stored by name in ``data/golden_<scenario>_params.npz`` and passed as
-``init_params``, instead of being drawn from ``rng_seed`` by the framework's ``init``. That keeps the traces valid
-across a change of framework (Linen -> Equinox): only ``params_from_named`` has to follow. The stored parameters are
-exactly what Linen's ``model.init(PRNGKey(0), ...)`` drew when the traces were first recorded.
+``init_params``. They are what the Flax/Linen ``model.init(PRNGKey(0), ...)`` drew when the traces were first
+recorded (before 0.1); the traces were recorded with Linen and are reproduced bit for bit by the Equinox models.
 
 Regenerate ONLY when a trace change is deliberate and understood:
 
@@ -27,18 +26,16 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+import jax
 import numpy as np
 import optax
 import pytest
-from conftest import make_ho_model
-from regression.cases import named_from_params, params_from_named
 
 from qvarnet import ChainInitAndWarmupConfig, TrainingConfig, train
-from qvarnet.ansatz.compose import LogWavefunction
-from qvarnet.ansatz.envelopes import GaussianEnvelope
-from qvarnet.ansatz.mlp import MLP
+from qvarnet.ansatz import MLP, GaussianEnvelope, LogWavefunction
+from qvarnet.ansatz.functional import Functional
 from qvarnet.core.coords import LabCoords
-from qvarnet.physics.boundaries import NoBoundary
+from qvarnet.core.named import from_named
 from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
 from qvarnet.sampling import OrderedMetropolis, ParticleSubsetMove
 
@@ -47,70 +44,25 @@ N_EPOCHS = 40
 TRACKED = ("energy", "std", "error_of_mean", "step_size")
 
 
-def _rods_model():
-    return LogWavefunction(
-        network=MLP(hidden=[32, 32], output_dim=1),
-        transform=NoBoundary(),
-        envelope=GaussianEnvelope(init=0.5),
-        jastrow=None,
-    )
-
-
 SHAPES = {"ho_adam": (128, 1), "rods_ordered": (128, 5), "rods_ordered_warm": (128, 5)}
-
-
-def _model(scenario: str):
-    return make_ho_model() if scenario == "ho_adam" else _rods_model()
 
 
 def _params_path(scenario: str) -> Path:
     return GOLDEN_DIR / f"golden_{scenario}_params.npz"
 
 
-def initial_params(scenario: str):
-    """The run's starting parameters, read by name (framework-independent)."""
+def _model_and_params(scenario: str):
+    """The ansatz (tanh MLP + Gaussian envelope) and its stored starting parameters, read by name."""
+    hidden = [16, 16] if scenario == "ho_adam" else [32, 32]
+    dof = SHAPES[scenario][1]
+    model = LogWavefunction((MLP(dof, hidden, 1, key=jax.random.PRNGKey(0)), GaussianEnvelope()))
     z = np.load(_params_path(scenario))
-    return params_from_named({k: z[k] for k in z.files})
+    return model, from_named(Functional(model).params, {k: z[k] for k in z.files})
 
 
-def _record_initial_params(scenario: str):
-    """One-off: store what Linen's init draws from rng_seed=0, as the driver did before init_params was passed."""
-    import jax
-    import jax.numpy as jnp
-
-    params = _model(scenario).init(jax.random.PRNGKey(0), jnp.ones(SHAPES[scenario]))
-    np.savez(_params_path(scenario), **named_from_params(params))
-
-
-def _eqx_model_and_params(scenario: str):
-    """The same ansatz built from Equinox components, with the stored parameters put in by name."""
-    import jax
-
-    import qvarnet.ansatz._eqx as E
-    from qvarnet.core.linen_names import linen_to_eqx_name
-    from qvarnet.core.named import from_named
-
-    k = jax.random.PRNGKey(0)  # irrelevant: every parameter is overwritten below
-    if scenario == "ho_adam":
-        model = E.LogWavefunction((E.MLP(1, [16, 16], 1, key=k), E.GaussianEnvelope()))
-    else:
-        model = E.LogWavefunction((E.MLP(5, [32, 32], 1, key=k), E.GaussianEnvelope()))
-    slots = {"network": "terms[0]", "envelope": "terms[1]"}
-    z = np.load(_params_path(scenario))
-    named = {}
-    for name in z.files:
-        slot, rest = name.split("/", 1)
-        named[f"{slots[slot]}.{linen_to_eqx_name('params.' + rest.replace('/', '.'))}"] = z[name]
-    bridge = E.EqxApply(model)
-    return model, from_named(bridge.params, named)
-
-
-def _run(scenario: str, tmpdir: str, framework: str = "linen"):
+def _run(scenario: str, tmpdir: str):
     """One fixed-seed training run from stored initial parameters. Must stay byte-stable."""
-    if framework == "eqx":
-        model, init = _eqx_model_and_params(scenario)
-    else:
-        model, init = _model(scenario), initial_params(scenario)
+    model, init = _model_and_params(scenario)
     if scenario == "ho_adam":
         return train(
             shape=SHAPES[scenario],
@@ -176,9 +128,9 @@ def _run(scenario: str, tmpdir: str, framework: str = "linen"):
     raise ValueError(f"unknown scenario {scenario!r}")
 
 
-def trace_of(scenario: str, framework: str = "linen") -> dict:
+def trace_of(scenario: str) -> dict:
     with tempfile.TemporaryDirectory() as tmpdir:
-        result = _run(scenario, tmpdir, framework)
+        result = _run(scenario, tmpdir)
     h = result.history
     out = {name: np.asarray(h.get(name), dtype=np.float64) for name in TRACKED}
     out["acceptance_rate"] = np.asarray(
@@ -193,16 +145,14 @@ def trace_of(scenario: str, framework: str = "linen") -> dict:
 SCENARIOS = ("ho_adam", "rods_ordered", "rods_ordered_warm")
 
 
-@pytest.mark.parametrize("framework", ["linen", "eqx"])
 @pytest.mark.parametrize("scenario", SCENARIOS)
-def test_trace_is_bit_identical(scenario, framework):
-    """Also for the same ansatz built from Equinox components: the driver must not care which it trains."""
+def test_trace_is_bit_identical(scenario):
     path = GOLDEN_DIR / f"golden_{scenario}.npz"
     if not path.is_file():
         pytest.skip(f"no golden for {scenario}; generate with --update")
 
     golden = np.load(path)
-    actual = trace_of(scenario, framework)
+    actual = trace_of(scenario)
 
     assert set(golden.files) == set(actual), (
         f"{scenario}: tracked quantities changed "
@@ -262,11 +212,9 @@ if __name__ == "__main__":
         raise SystemExit(1)
 
     GOLDEN_DIR.mkdir(parents=True, exist_ok=True)
-    for scenario in SCENARIOS:
-        if not _params_path(
-            scenario
-        ).is_file():  # never overwritten: the starting point is part of the golden
-            _record_initial_params(scenario)
+    for (
+        scenario
+    ) in SCENARIOS:  # the starting parameters (golden_<scenario>_params.npz) are never rewritten
         trace = trace_of(scenario)
         path = GOLDEN_DIR / f"golden_{scenario}.npz"
         np.savez(path, **trace)

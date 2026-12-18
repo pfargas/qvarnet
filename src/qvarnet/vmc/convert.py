@@ -81,7 +81,7 @@ def convert_checkpoint(old_path, new_path, model, optimizer, slots):
     import os
 
     step, params, opt = convert_old(read_old_checkpoint(old_path), slots)
-    like_params, apply = functional(model, None, None)
+    like_params, apply = functional(model)
     state = VMCState.create(apply_fn=apply, params=like_params, tx=optimizer)
     state = state.replace(
         step=step,

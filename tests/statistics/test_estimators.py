@@ -5,26 +5,27 @@ and a single trapped particle has a rank-1 OBDM → n₀ = 1. The Jacobi test ch
 lab-coordinate invariant: cached samples and log_psi agree between coord modes.
 """
 
-import jax
 import jax.numpy as jnp
 import numpy as np
-from flax import linen as nn
 
 from qvarnet.analysis.estimators import TrainedWavefunction, kernels
+from qvarnet.ansatz.functional import functional
+from qvarnet.core.component import Component
 from qvarnet.core.coords import JacobiCoords
 
 
-class GaussianLogPsi(nn.Module):
+class GaussianLogPsi(Component):
     """Exact HO ground state log|ψ| = -½ Σ x²  (no parameters)."""
 
-    @nn.compact
+    period = None
+
     def __call__(self, x):
         return -0.5 * jnp.sum(x**2, axis=-1, keepdims=True)
 
 
 def make_wf(n_particles, seed=0, **kwargs):
     model = GaussianLogPsi()
-    variables = model.init(jax.random.PRNGKey(0), jnp.ones((1, n_particles)))
+    variables = functional(model)[0]
     return TrainedWavefunction(model, variables, n_particles, seed=seed, **kwargs)
 
 
@@ -144,7 +145,7 @@ def test_jacobi_samples_are_lab_coordinates():
     must be N lab coords with the CM pinned at the origin."""
     n = 3
     model = GaussianLogPsi()
-    variables = model.init(jax.random.PRNGKey(0), jnp.ones((1, n)))
+    variables = functional(model)[0]
     wf = TrainedWavefunction(
         model, variables, n, coord_mode=JacobiCoords(n_particles_physical=n), seed=6
     )

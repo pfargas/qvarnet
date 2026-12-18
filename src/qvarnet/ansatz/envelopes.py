@@ -1,32 +1,27 @@
-from flax import linen as nn
+"""Log-space envelopes: confining one-body terms on raw coordinates (not periodic)."""
+
+import jax
 from jax import numpy as jnp
 
+from qvarnet.core.component import Component, param, static
 
-class PolynomialEnvelope(nn.Module):
-    """Log-space polynomial envelope: -α² · Σᵢ xᵢᵖ.
 
-    Applied to the *raw* (pre-transform) coordinates.
-    Combine with any network via ``LogWavefunction``.
-    """
+class PolynomialEnvelope(Component):
+    """Log-space polynomial envelope: -α² · Σᵢ xᵢᵖ, on raw coordinates. Returns (..., 1)."""
 
-    power: int = 4
-    init: float = 0.1
+    alpha: jax.Array = param(default=0.1)
+    power: int = static(default=4)
+    period = None  # confining: not periodic
 
-    @nn.compact
     def __call__(self, x):
-        alpha = self.param("alpha", nn.initializers.constant(self.init), ())
-        return -(alpha**2) * jnp.sum(x**self.power, axis=-1, keepdims=True)
+        return -(self.alpha**2) * jnp.sum(x**self.power, axis=-1, keepdims=True)
 
 
-class GaussianEnvelope(nn.Module):
-    """Log-space Gaussian envelope: -α² · Σᵢ xᵢ².
+class GaussianEnvelope(Component):
+    """Log-space Gaussian envelope: -α² · Σᵢ xᵢ². Returns (..., 1)."""
 
-    Equivalent to ``PolynomialEnvelope(power=2)``; kept as a named alias for clarity.
-    """
+    alpha: jax.Array = param(default=0.1)
+    period = None  # confining: not periodic
 
-    init: float = 0.1
-
-    @nn.compact
     def __call__(self, x):
-        alpha = self.param("alpha", nn.initializers.constant(self.init), ())
-        return -(alpha**2) * jnp.sum(x**2, axis=-1, keepdims=True)
+        return -(self.alpha**2) * jnp.sum(x**2, axis=-1, keepdims=True)

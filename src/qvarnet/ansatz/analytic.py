@@ -1,39 +1,35 @@
-from flax import linen as nn
+"""Exact analytic states, for testing the machinery against known energies."""
+
+import jax
 from jax import numpy as jnp
 
+from qvarnet.core.component import Component, param
 
-class CalogeroSutherlandAnalyticModel(nn.Module):
-    """Exact log-wavefunction for the Calogero model (IS_LOG_MODEL=True).
 
-    log|ψ₀| = λ · Σᵢ<ⱼ log|xᵢ-xⱼ|  −  ω/2 · Σᵢ xᵢ²
+class CalogeroSutherlandAnalyticModel(Component):
+    """log|ψ₀| = λ Σ_{i<j} log|x_i - x_j| - ½ Σ_i x_i² (Calogero, ω = 1). x: (..., N). Returns (...,), not (..., 1).
 
-    Exact ground-state energy: E₀ = Nω/2 + ωλN(N-1)/2
-
-    Input:  (..., n_particles)  — 1D particles, batched or unbatched
-    Output: (...)               — log|ψ₀|, one scalar per configuration
+    Exact ground-state energy E₀ = N/2 + λ N (N - 1) / 2.
     """
 
-    lambda_init: float = 0.5  # Initial value for λ, learnable parameter
+    lam: jax.Array = param(default=0.5)
+    period = None
 
-    @nn.compact
     def __call__(self, x):
-        # x: (..., n_particles)  — works for (batch, N) and bare (N,)
-        lam = self.param("lam", nn.initializers.constant(self.lambda_init), ())
-        # omega = self.param("omega", nn.initializers.constant(1.0), ())
-
-        n = x.shape[-1]  # n_particles lives in the LAST dim, not dim 0
-
-        # Pairwise |xᵢ - xⱼ|: (..., N, 1) vs (..., 1, N) → (..., N, N)
+        n = x.shape[-1]
         diffs = jnp.abs(x[..., :, None] - x[..., None, :]) + 1e-6
+        mask = jnp.triu(jnp.ones((n, n)), k=1).reshape(
+            (1,) * (x.ndim - 1) + (n, n)
+        )  # explicit batch axes
+        log_jastrow = self.lam * jnp.sum(mask * jnp.log(diffs), axis=(-1, -2))
+        return log_jastrow - 0.5 * jnp.sum(x**2, axis=-1)
 
-        # Upper-triangle mask: selects i<j only (excludes diagonal and lower half)
-        mask = jnp.triu(jnp.ones((n, n)), k=1)  # (N, N)
 
-        # Jastrow in log-space: λ · Σᵢ<ⱼ log|xᵢ-xⱼ|  →  (...)
-        log_jastrow = lam * jnp.sum(mask * jnp.log(diffs), axis=(-1, -2))
+class LogAnalyticWavefunction(Component):
+    """log ψ = -α Σ x², α trained (default 1). x: (..., dof) -> (...,)."""
 
-        # Harmonic envelope: -ω/2 · Σᵢ xᵢ²  →  (...)
-        # log_gaussian = -omega / 2 * jnp.sum(x**2, axis=-1)
-        log_gaussian = -0.5 * jnp.sum(x**2, axis=-1)
+    alpha: jax.Array = param(default=1.0)
+    period = None
 
-        return log_jastrow + log_gaussian  # (...) — log|ψ₀|
+    def __call__(self, x):
+        return -self.alpha * jnp.sum(x**2, axis=-1)

@@ -2541,11 +2541,9 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "equinox" },
-    { name = "flax" },
     { name = "folx" },
     { name = "jax", extra = ["cuda12"] },
     { name = "matplotlib" },
-    { name = "msgpack" },
     { name = "numpy" },
     { name = "optax" },
     { name = "pandas" },
@@ -2554,6 +2552,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+convert = [
+    { name = "flax" },
+]
 docs = [
     { name = "furo" },
     { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -2562,6 +2563,7 @@ docs = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "flax" },
     { name = "furo" },
     { name = "ipykernel" },
     { name = "jupyterlab" },
@@ -2581,6 +2583,7 @@ lint = [
     { name = "ruff" },
 ]
 test = [
+    { name = "flax" },
     { name = "pytest" },
     { name = "pytest-cov" },
 ]
@@ -2588,12 +2591,11 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "equinox", specifier = ">=0.13" },
-    { name = "flax", specifier = ">=0.10.0" },
+    { name = "flax", marker = "extra == 'convert'", specifier = ">=0.10.0" },
     { name = "folx", specifier = ">=0.2.22" },
     { name = "furo", marker = "extra == 'docs'", specifier = ">=2024.1.29" },
     { name = "jax", extras = ["cuda12"], specifier = ">=0.7.0" },
     { name = "matplotlib", specifier = ">=3.9" },
-    { name = "msgpack", specifier = ">=1.1" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "optax", specifier = ">=0.2.6" },
     { name = "pandas", specifier = ">=3.0.3" },
@@ -2601,10 +2603,11 @@ requires-dist = [
     { name = "sphinx", marker = "extra == 'docs'", specifier = ">=7.0" },
     { name = "tqdm", specifier = ">=4.66" },
 ]
-provides-extras = ["docs"]
+provides-extras = ["docs", "convert"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "flax", specifier = ">=0.10.0" },
     { name = "furo", specifier = ">=2024.1.29" },
     { name = "ipykernel", specifier = ">=6.0" },
     { name = "jupyterlab", specifier = ">=4.0" },
@@ -2620,6 +2623,7 @@ docs = [
 ]
 lint = [{ name = "ruff", specifier = ">=0.6" }]
 test = [
+    { name = "flax", specifier = ">=0.10.0" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-cov", specifier = ">=5.0" },
 ]

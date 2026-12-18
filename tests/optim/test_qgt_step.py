@@ -22,7 +22,7 @@ class _StepRecorder(Callback):
 def _run(n_epochs, use_qgt, optimizer, callbacks, checkpoint_path):
     return train(
         shape=(32, 2),
-        model=make_ho_model(),
+        model=make_ho_model(2),
         optimizer=optimizer,
         hamiltonian=HarmonicOscillatorHamiltonian(omega=1.0),
         training_config=TrainingConfig(

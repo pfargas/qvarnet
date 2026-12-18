@@ -1,9 +1,8 @@
 """Host-side assembly of a VMC run: resolve arguments, build the initial state.
 
-Nothing here is on the hot path -- it runs once, before the first epoch. Order is
-load-bearing in one respect: the PRNG key is used (not split) by ``model.init``
-and again by the walker initialiser, and is only ever advanced inside the jitted
-update. Do not reorder those uses.
+Nothing here is on the hot path -- it runs once, before the first epoch. The PRNG key from
+``rng_seed`` initialises the walkers and is then only advanced inside the jitted update. (The model
+arrives initialised: its parameters were drawn from the key it was built with.)
 """
 
 import warnings
@@ -25,7 +24,6 @@ from qvarnet.core.coords import LabCoords
 from qvarnet.core.serialization import CHECKPOINT, load_checkpoint
 from qvarnet.optim.losses import CuspLoss, make_cusp_configs, make_cusp_pair_indices
 from qvarnet.optim.qgt import DEFAULT_QGT_CONFIG, QGTConfig
-from qvarnet.physics.boundaries import PeriodicBoundary
 from qvarnet.sampling import Metropolis
 from qvarnet.sampling.config import SamplingConfig
 from qvarnet.vmc.config import ChainInitAndWarmupConfig
@@ -35,16 +33,8 @@ from qvarnet.vmc.state import VMCState
 
 
 def _is_periodic_ansatz(model) -> bool:
-    """Best-effort detection of a PeriodicBoundary transform on the model.
-
-    Only drives the PBC mismatch warning, so a false negative costs nothing.
-    """
-    if getattr(model, "box", None) is not None:  # Equinox LogWavefunction: the declared box
-        return True
-    for attr in ("transform", "boundary"):
-        if isinstance(getattr(model, attr, None), PeriodicBoundary):
-            return True
-    return False
+    """The model declares a periodic box (``LogWavefunction(..., box=L)``, checked when it was built)."""
+    return getattr(model, "box", None) is not None
 
 
 def _warn_on_pbc_mismatch(model, sampling_config):
@@ -227,7 +217,7 @@ def build_context(
 
     key = random.PRNGKey(training_config.rng_seed)
 
-    params, apply = functional(model, key, coord_mode.model_input_shape(shape))
+    params, apply = functional(model)
     effective_apply = coord_mode.wrap_model_apply(apply)
     state = VMCState.create(apply_fn=effective_apply, params=params, tx=optimizer)
     state = load_checkpoint(state, path=training_config.checkpoint_path, filename=CHECKPOINT)

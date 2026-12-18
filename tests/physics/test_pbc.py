@@ -19,15 +19,12 @@ import jax.numpy as jnp
 import numpy as np
 import optax
 import pytest
-from flax import linen as nn
 
 from qvarnet import SamplingConfig, TrainingConfig, train
 from qvarnet.analysis.estimators.kernels import density_histogram, structure_factor
-from qvarnet.ansatz._eqx.bridge import as_model
-from qvarnet.ansatz.compose import LogWavefunction
-from qvarnet.ansatz.deep_set import DeepSet
+from qvarnet.ansatz import MLP, DeepSet, LogWavefunction, PerParticle, Pipe
+from qvarnet.ansatz.functional import functional
 from qvarnet.ansatz.jastrow import LogJastrow
-from qvarnet.ansatz.mlp import MLP
 from qvarnet.ansatz.probability import build_prob_fn
 from qvarnet.physics.boundaries import PeriodicBoundary
 from qvarnet.physics.hamiltonian.periodic import LatticeBoseHamiltonian
@@ -36,19 +33,17 @@ from qvarnet.sampling import Metropolis
 L = 2.0 * np.pi
 
 
-def _periodic_mlp():
+def _periodic_mlp(n=3):
+    bc = PeriodicBoundary(L)
     return LogWavefunction(
-        network=MLP(hidden=[16, 16], output_dim=1, hidden_activation=nn.tanh),
-        transform=PeriodicBoundary(L),
+        (Pipe(bc, MLP(bc.feature_dim(n), [16, 16], 1, key=jax.random.PRNGKey(1))),), box=L
     )
 
 
 def _periodic_deepset(n_particles):
-    return LogWavefunction(
-        network=DeepSet(phi_hidden=[8], F_hidden=[8]),
-        transform=PeriodicBoundary(L),
-        n_particles=n_particles,
-    )
+    bc = PeriodicBoundary(L)
+    net = DeepSet(bc.per_particle_dim(1), [8], [8], key=jax.random.PRNGKey(0))
+    return LogWavefunction((Pipe(bc, PerParticle(n_particles), net),), box=L)
 
 
 # ---------- (1) encoding: periodicity + per-particle grouping ----------
@@ -77,10 +72,9 @@ def test_periodic_deepset_is_permutation_invariant():
     n = 4
     model = _periodic_deepset(n)
     x = jnp.array([[0.2, 1.3, 2.7, 4.1]])
-    params = model.init(jax.random.PRNGKey(0), x)
     perm = jnp.array([[1.3, 4.1, 0.2, 2.7]])  # a permutation of the same particles
-    a = model.apply(params, x)
-    b = model.apply(params, perm)
+    a = model(x)
+    b = model(perm)
     np.testing.assert_allclose(a, b, atol=1e-5)
 
 
@@ -90,8 +84,7 @@ def test_periodic_deepset_is_permutation_invariant():
 def test_periodic_ansatz_logpsi_is_periodic():
     model = _periodic_mlp()
     x = jnp.array([[0.4, 2.1, 5.0]])
-    params = model.init(jax.random.PRNGKey(1), x)
-    np.testing.assert_allclose(model.apply(params, x), model.apply(params, x + L), atol=1e-5)
+    np.testing.assert_allclose(model(x), model(x + L), atol=1e-5)
 
 
 def test_periodic_jastrow_is_periodic_and_open_is_not():
@@ -99,12 +92,10 @@ def test_periodic_jastrow_is_periodic_and_open_is_not():
     x = jnp.array([[0.4, 2.1, 5.0]])
     shift = jnp.array([[L, 0.0, 0.0]])  # move one particle by a full box
     per = LogJastrow(n_particles=n, L=L)
-    p = per.init(jax.random.PRNGKey(0), x)
-    np.testing.assert_allclose(per.apply(p, x), per.apply(p, x + shift), atol=1e-5)
+    np.testing.assert_allclose(per(x), per(x + shift), atol=1e-5)
     # Open-boundary Jastrow (L=None) is NOT periodic — guards against silently using it.
     op = LogJastrow(n_particles=n)
-    q = op.init(jax.random.PRNGKey(0), x)
-    assert not np.allclose(op.apply(q, x), op.apply(q, x + shift), atol=1e-3)
+    assert not np.allclose(op(x), op(x + shift), atol=1e-3)
 
 
 # ---------- (2) Hamiltonian: shift-by-L invariance of the local energy ----------
@@ -117,11 +108,10 @@ def test_local_energy_invariant_under_global_shift_by_L():
     model = _periodic_mlp()
     rng = np.random.default_rng(0)
     x = jnp.asarray(rng.uniform(0.0, L, size=(64, n)))
-    params = model.init(jax.random.PRNGKey(2), x)
     H = LatticeBoseHamiltonian(a=L, V0=0.7, g=0.5, sigma=0.8, boundary=PeriodicBoundary(L))
     key = jax.random.PRNGKey(3)
-    e_x = H.local_energy(as_model(params, model.apply), x, key=key)
-    e_xL = H.local_energy(as_model(params, model.apply), x + L, key=key)
+    e_x = H.local_energy(model, x, key=key)
+    e_xL = H.local_energy(model, x + L, key=key)
     np.testing.assert_allclose(np.asarray(e_x), np.asarray(e_xL), atol=1e-4)
 
 
@@ -139,8 +129,8 @@ def test_lattice_bose_potential_min_image_used():
 def test_pbc_sampler_wraps_into_box():
     model = _periodic_mlp()
     x0 = jnp.zeros((8, 3))
-    params = model.init(jax.random.PRNGKey(0), x0)
-    prob_fn = build_prob_fn(model.apply)
+    params, apply = functional(model)
+    prob_fn = build_prob_fn(apply)
     samples, _, _ = Metropolis().draw(
         key=jax.random.PRNGKey(4),
         prob_fn=prob_fn,
@@ -162,8 +152,8 @@ def test_pbc_sampler_disabled_leaves_covering_space():
     """box_L=0 (default) must NOT wrap — walkers may leave [0, L)."""
     model = _periodic_mlp()
     x0 = jnp.zeros((8, 3))
-    params = model.init(jax.random.PRNGKey(0), x0)
-    prob_fn = build_prob_fn(model.apply)
+    params, apply = functional(model)
+    prob_fn = build_prob_fn(apply)
     samples, _, _ = Metropolis().draw(
         key=jax.random.PRNGKey(4),
         prob_fn=prob_fn,
@@ -187,7 +177,7 @@ def test_pbc_sampler_disabled_leaves_covering_space():
 def test_free_particle_on_ring_converges_to_zero(tmp_path):
     result = train(
         shape=(128, 1),
-        model=_periodic_mlp(),
+        model=_periodic_mlp(1),
         optimizer=optax.adam(1e-2),
         hamiltonian=LatticeBoseHamiltonian(a=L, V0=0.0, g=0.0, boundary=PeriodicBoundary(L)),
         training_config=TrainingConfig(n_epochs=250, rng_seed=0, checkpoint_path=str(tmp_path)),
@@ -249,12 +239,11 @@ def test_sutherland_exact_state_has_constant_local_energy():
     from qvarnet.physics.hamiltonian.continuous import CalogeroSutherlandSinHamiltonian
 
     n, lam = 3, 2.0
-    model = LogJastrow(n_particles=n, lambda_init=lam, L=L)
+    model = LogJastrow(n_particles=n, lam=lam, L=L)
     x = jnp.asarray(np.random.default_rng(0).uniform(0.0, L, size=(32, n)))
-    params = model.init(jax.random.PRNGKey(0), x)
     E0 = (np.pi / L) ** 2 * lam**2 * n * (n**2 - 1) / 3
     for impl in ("vectorized", "scan"):
         H = CalogeroSutherlandSinHamiltonian(L=lam, L_box=L, pairwise_impl=impl)
-        e = np.asarray(H.local_energy(as_model(params, model.apply), x))
+        e = np.asarray(H.local_energy(model, x))
         assert e.shape == (32,)
         np.testing.assert_allclose(e, E0, rtol=1e-4)

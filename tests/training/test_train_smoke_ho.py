@@ -15,7 +15,7 @@ from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
 def test_single_particle_ho_converges_to_half(tmp_path):
     result = train(
         shape=(128, 1),
-        model=make_ho_model(),
+        model=make_ho_model(1),
         optimizer=optax.adam(1e-2),
         hamiltonian=HarmonicOscillatorHamiltonian(omega=1.0),
         training_config=TrainingConfig(

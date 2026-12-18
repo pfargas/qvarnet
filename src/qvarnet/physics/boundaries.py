@@ -44,8 +44,7 @@ class NoBoundary:
     def per_particle_dim(self, n_spatial: int) -> int:
         """Feature dimension per particle for a DeepSet inner model.
 
-        Pass this as ``n_dim`` when constructing any model that reshapes its
-        input to ``(batch, n_particles, n_dim)`` (e.g. DeepSet).
+        Pass this as the DeepSet's ``in_size``: the features of one particle after the encoding.
         """
         return n_spatial
 
@@ -93,8 +92,7 @@ class PeriodicBoundary:
     def per_particle_dim(self, n_spatial: int) -> int:
         """Feature dimension per particle for a DeepSet inner model.
 
-        Pass this as ``n_dim`` when constructing any model that reshapes its
-        input to ``(batch, n_particles, n_dim)`` (e.g. DeepSet).
+        Pass this as the DeepSet's ``in_size``: the features of one particle after the encoding.
         sin/cos encoding doubles the dimension: returns ``2 * n_spatial``.
         """
         return 2 * n_spatial
@@ -121,8 +119,7 @@ class BoundaryHamiltonian(ContinuousHamiltonian):
     ----------
     boundary:
         A ``NoBoundary`` or ``PeriodicBoundary`` instance.  Stored as a
-        non-pytree field so it is treated as a static compile-time constant
-        by JAX/Flax.
+        static field (a compile-time constant under ``jit``).
     """
 
     boundary: Any = eqx.field(static=True, default=None)

@@ -4,7 +4,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import optax
-from conftest import make_ho_model
+from conftest import fn, make_ho_model
 
 from qvarnet import TrainingConfig, train
 from qvarnet.analysis import (
@@ -58,10 +58,10 @@ def test_qgt_spectrum_d_eff_d_part():
 
 
 def test_qgt_eigenvalues_real_psd():
-    model = make_ho_model()
-    params = model.init(jax.random.PRNGKey(0), jnp.ones((1, 2)))
+    model = make_ho_model(2)
+    params, apply = fn(model)
     batch = jax.random.normal(jax.random.PRNGKey(1), (64, 2)) * 0.5
-    eigs = qgt_eigenvalues(params, batch, model.apply, regularization=1e-6)
+    eigs = qgt_eigenvalues(params, batch, apply, regularization=1e-6)
     P = sum(x.size for x in jax.tree_util.tree_leaves(params))
     assert eigs.shape == (P,)
     assert np.all(eigs > -1e-5)  # PSD up to round-off
@@ -70,7 +70,7 @@ def test_qgt_eigenvalues_real_psd():
 def test_training_records_opt_diagnostics(tmp_path):
     result = train(
         shape=(32, 2),
-        model=make_ho_model(),
+        model=make_ho_model(2),
         optimizer=optax.adam(1e-2),
         hamiltonian=HarmonicOscillatorHamiltonian(omega=1.0),
         training_config=TrainingConfig(n_epochs=5, rng_seed=0, checkpoint_path=str(tmp_path)),

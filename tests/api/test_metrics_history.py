@@ -17,7 +17,7 @@ N_EPOCHS = 3
 def _run(checkpoint_path):
     return train(
         shape=(N_CHAINS, 2),
-        model=make_ho_model(),
+        model=make_ho_model(2),
         optimizer=optax.adam(1e-2),
         hamiltonian=HarmonicOscillatorHamiltonian(omega=1.0),
         training_config=TrainingConfig(

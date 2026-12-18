@@ -5,15 +5,15 @@ constant, so evaluate() must return E = dof/2 with (near-)zero error regardless 
 sampler's autocorrelation.
 """
 
-import jax.numpy as jnp
+import jax
 import numpy as np
 import pytest
 
 # NOT `from qvarnet import train`: the legacy shim module qvarnet/train.py shadows the
 # re-exported function on the package as soon as any test imports the submodule.
 from qvarnet import SamplingConfig, TrainingConfig, evaluate, evaluate_result, train
-from qvarnet.ansatz import MLP
-from qvarnet.ansatz.exponential import LogAnalyticWavefunction
+from qvarnet.ansatz import MLP, LogAnalyticWavefunction
+from qvarnet.ansatz.functional import functional
 from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
 from qvarnet.vmc.evaluate import block_error
 
@@ -52,8 +52,8 @@ def test_block_error_short_series_does_not_crash():
 
 def test_evaluate_exact_ho_ground_state():
     """logψ = -x²/2 (alpha=1/2) is exact for H = -½Δ + ½x²: E_loc ≡ dof/2, error ≈ 0."""
-    model = LogAnalyticWavefunction()
-    params = {"params": {"alpha": jnp.array(0.5)}}
+    model = LogAnalyticWavefunction(alpha=0.5)
+    params = functional(model)[0]
     ev = evaluate(
         model,
         params,
@@ -71,8 +71,8 @@ def test_evaluate_exact_ho_ground_state():
 
 def test_evaluate_variational_model_is_above_ground_state():
     """A wrong alpha is still a valid trial state: E > E0, with a finite error bar."""
-    model = LogAnalyticWavefunction()
-    params = {"params": {"alpha": jnp.array(0.8)}}
+    model = LogAnalyticWavefunction(alpha=0.8)
+    params = functional(model)[0]
     ev = evaluate(
         model,
         params,
@@ -90,7 +90,7 @@ def test_evaluate_variational_model_is_above_ground_state():
 @pytest.fixture(scope="module")
 def tiny_run(tmp_path_factory):
     ckpt = tmp_path_factory.mktemp("run")
-    model = MLP(hidden=[4], output_dim=1)
+    model = MLP(DOF, [4], 1, key=jax.random.PRNGKey(0))
     ham = HarmonicOscillatorHamiltonian()
     result = train(
         shape=(32, DOF),

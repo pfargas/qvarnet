@@ -1,5 +1,4 @@
-"""Dense layers, MLP and DeepSet (Equinox). Same maths as ansatz/layers/custom_dense.py, ansatz/mlp.py and
-ansatz/deep_set.py, checked bit for bit in tests/migration.
+"""Dense layers, MLP and DeepSet.
 
 Networks are built with their input size and a random key. Take the input size from the boundary object, so that
 switching between open and periodic boundaries rescales it:

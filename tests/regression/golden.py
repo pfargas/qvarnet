@@ -24,7 +24,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from qvarnet.ansatz._eqx.bridge import as_model
+from qvarnet.ansatz.functional import Functional, as_model
 from qvarnet.core.output import split_log_psi  # noqa: E402
 from qvarnet.optim.qgt import (  # noqa: E402
     QGTConfig,
@@ -50,9 +50,8 @@ def compute(case, named_params):
 
 
 def _compute(case, named_params):
-    return quantities(
-        case, case.model.apply, C.params_from_named(named_params), C.named_from_params
-    )
+    params = C.params_from_named(case, named_params)
+    return quantities(case, Functional(case.model).apply, params, C.named_from_params)
 
 
 def quantities(case, apply, params, names_of):

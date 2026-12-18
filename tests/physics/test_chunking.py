@@ -4,10 +4,10 @@ import jax
 import numpy as np
 import optax
 import pytest
-from conftest import make_ho_model
+from conftest import fn, make_ho_model
 
 from qvarnet import TrainingConfig, train
-from qvarnet.ansatz._eqx.bridge import as_model
+from qvarnet.ansatz.functional import as_model
 from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
 from qvarnet.vmc import chunking
 from qvarnet.vmc.chunking import ChunkedHamiltonian
@@ -22,23 +22,23 @@ SAMPLER = {
 
 
 def test_chunked_local_energy_equals_unchunked():
-    model = make_ho_model()
+    model = make_ho_model(1)
     x = jax.random.normal(jax.random.PRNGKey(0), (1024, 1))
-    params = model.init(jax.random.PRNGKey(1), x)
-    e1 = H.local_energy(as_model(params, model.apply), x).reshape(-1)
+    params, apply = fn(model)
+    e1 = H.local_energy(as_model(params, apply), x).reshape(-1)
     for n in (2, 8):
-        en = ChunkedHamiltonian(H, n).local_energy(as_model(params, model.apply), x)
+        en = ChunkedHamiltonian(H, n).local_energy(as_model(params, apply), x)
         assert en.shape == (1024,)
         np.testing.assert_allclose(en, e1, rtol=1e-6, atol=1e-6)
     with pytest.raises(ValueError):
-        ChunkedHamiltonian(H, 3).local_energy(as_model(params, model.apply), x)
+        ChunkedHamiltonian(H, 3).local_energy(as_model(params, apply), x)
     assert ChunkedHamiltonian(H, 2).omega == H.omega  # attributes delegate to the inner Hamiltonian
 
 
 def _train(tmp_path, max_chunks):
     return train(
         shape=(64, 1),
-        model=make_ho_model(),
+        model=make_ho_model(1),
         optimizer=optax.adam(1e-2),
         hamiltonian=H,
         training_config=TrainingConfig(

@@ -57,7 +57,12 @@ def _to_float_array(value):
             "Write 1.0 instead of 1, or use static() if it is configuration."
         )
     if isinstance(value, float):
-        return jnp.asarray(value)  # the default float dtype of the moment (float64 only under x64)
+        # the default float dtype of the moment (float64 only under x64), *strongly* typed
+        return jnp.asarray(value, dtype=jnp.result_type(float))
+    if getattr(value, "weak_type", False):
+        # a weakly typed array (jnp.asarray(0.3)) turns strong after the first optimizer update, which changes the
+        # jit signature and recompiles the training step: store it strong from the start
+        return jnp.asarray(value, dtype=value.dtype)
     return value
 
 

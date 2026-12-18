@@ -5,8 +5,6 @@ import dataclasses
 import json
 import os
 
-import jax
-
 from qvarnet.ansatz.functional import functional
 from qvarnet.core.coords import CoordMode, JacobiCoords, LabCoords
 from qvarnet.core.serialization import (  # noqa: F401
@@ -128,13 +126,9 @@ def load_run(path, model, checkpoint_filename=FINAL):
     # Reconstruct components
     coord_mode = _coord_mode_from_dict(config["coord_mode"])
     training_config = _training_config_from_dict(config["training_config"])
-    sample_shape = tuple(config["sample_shape"])
 
-    # Init model to get parameter tree shape, then restore only the params
-    # from the checkpoint (ignore optimizer state — load_run is for inference).
-    init_shape = coord_mode.model_input_shape(sample_shape)
-    key = jax.random.PRNGKey(0)
-    params = functional(model, key, init_shape)[0]
+    # The model gives the parameter structure; only the parameters are read (load_run is for inference).
+    params = functional(model)[0]
 
     checkpoint_dir = os.path.join(path, "checkpoints")
     ckpt_path = os.path.join(checkpoint_dir, checkpoint_filename)

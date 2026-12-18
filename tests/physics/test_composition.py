@@ -5,7 +5,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-import qvarnet.ansatz._eqx as E
+import qvarnet.ansatz as E
 from qvarnet.core.component import Component, param
 from qvarnet.physics.boundaries import NoBoundary, PeriodicBoundary
 

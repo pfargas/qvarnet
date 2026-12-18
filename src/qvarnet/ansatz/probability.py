@@ -17,7 +17,7 @@ def build_prob_fn(model_apply: Callable) -> Callable:
     """Build the log-probability function for MCMC sampling.
 
     Args:
-        model_apply: Flax model apply function ``(params, x) -> log|psi|``.
+        model_apply: ``apply(params, x) -> log ψ`` (see ``ansatz/functional.py``).
 
     Returns:
         Callable ``(x, params) -> 2*log|psi(x)|``, shape ``(batch,)``.

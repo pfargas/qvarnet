@@ -19,8 +19,7 @@ import jax.numpy as jnp
 import numpy as np
 from jax import random
 
-from qvarnet.ansatz._eqx.bridge import as_model
-from qvarnet.ansatz.functional import apply_of
+from qvarnet.ansatz.functional import apply_of, as_model
 from qvarnet.ansatz.probability import build_prob_fn
 from qvarnet.core.coords import LabCoords
 from qvarnet.sampling import Metropolis

@@ -7,9 +7,9 @@ a fix lands, so the marker has to be removed in the same commit. See docs/dev/re
 import jax
 import jax.numpy as jnp
 import pytest
-from conftest import make_ho_model
+from conftest import fn, make_ho_model
 
-from qvarnet.ansatz._eqx.bridge import as_model
+from qvarnet.ansatz.functional import as_model
 from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
 
 METHODS = [
@@ -32,19 +32,19 @@ METHODS = [
 def test_local_energy_float64(method):
     """Every Laplacian method runs in float64 and returns float64 (B,)."""
     with jax.enable_x64(True):
-        model = make_ho_model()
+        model = make_ho_model(2)
         x = jax.random.normal(jax.random.PRNGKey(0), (8, 2), jnp.float64)
-        params = model.init(jax.random.PRNGKey(1), x)
+        params, apply = fn(model)
         ham = HarmonicOscillatorHamiltonian(omega=1.0, laplacian_method=method)
-        e = ham.local_energy(as_model(params, model.apply), x, key=jax.random.PRNGKey(2))
+        e = ham.local_energy(as_model(params, apply), x, key=jax.random.PRNGKey(2))
         assert e.shape == (8,)
         assert e.dtype == jnp.float64
         assert bool(jnp.all(jnp.isfinite(e)))
 
 
 def test_local_energy_batch_of_one_keeps_batch_axis():
-    model = make_ho_model()
+    model = make_ho_model(2)
     x = jax.random.normal(jax.random.PRNGKey(0), (1, 2))
-    params = model.init(jax.random.PRNGKey(1), x)
-    e = HarmonicOscillatorHamiltonian(omega=1.0).local_energy(as_model(params, model.apply), x)
+    params, apply = fn(model)
+    e = HarmonicOscillatorHamiltonian(omega=1.0).local_energy(as_model(params, apply), x)
     assert e.shape == (1,)

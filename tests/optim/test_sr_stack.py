@@ -1,15 +1,13 @@
 """Golden tests for the stabilised SR stack (centred QGT, auto solver, trust region,
 recipes). Pins the 2026-07 numerical fixes so config refactors stay safe."""
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
 
 from qvarnet import train
-from qvarnet.ansatz.compose import LogWavefunction
-from qvarnet.ansatz.envelopes import GaussianEnvelope
-from qvarnet.ansatz.jastrow import LogJastrow
-from qvarnet.ansatz.mlp import MLP
+from qvarnet.ansatz import MLP, GaussianEnvelope, LogJastrow, LogWavefunction
 from qvarnet.core.coords import LabCoords
 from qvarnet.optim.qgt import (
     QGTConfig,
@@ -17,7 +15,6 @@ from qvarnet.optim.qgt import (
     compute_qgt,
     resolve_qgt_solver,
 )
-from qvarnet.physics.boundaries import NoBoundary
 from qvarnet.physics.hamiltonian.continuous import CalogeroSutherlandHamiltonian
 from qvarnet.recipes import adam_train, sr_train
 
@@ -104,10 +101,11 @@ E_EXACT = N_P * (1 + CS_L * (N_P - 1))  # 13.6
 
 def _model():
     return LogWavefunction(
-        transform=NoBoundary(),
-        network=MLP(hidden=[8]),
-        envelope=GaussianEnvelope(),
-        jastrow=LogJastrow(n_particles=N_P, lambda_init=CS_L),  # cusp-exact init
+        (
+            MLP(N_P, [8], key=jax.random.PRNGKey(0)),
+            GaussianEnvelope(),
+            LogJastrow(N_P, lam=CS_L),  # cusp-exact init
+        )
     )
 
 

@@ -2,10 +2,10 @@
 integrated autocorrelation time τ = (1+φ)/(1-φ), plus pass/fail behaviour on drift, then the
 three-referee verdict on a real HO run."""
 
+import jax
 import numpy as np
 import optax
 import pytest
-from flax import linen as nn
 
 from qvarnet import TrainingConfig, train
 from qvarnet.analysis import (
@@ -17,11 +17,8 @@ from qvarnet.analysis import (
     split_rhat,
     v_score,
 )
-from qvarnet.ansatz.compose import LogWavefunction
-from qvarnet.ansatz.envelopes import GaussianEnvelope
-from qvarnet.ansatz.mlp import MLP
+from qvarnet.ansatz import MLP, GaussianEnvelope, LogWavefunction
 from qvarnet.callbacks.stopper import StationarityStopper
-from qvarnet.physics.boundaries import NoBoundary
 from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
 
 
@@ -109,11 +106,7 @@ def test_stopper_does_not_stop_on_drift():
 def test_verdict_and_vscore_on_ho(tmp_path):
     # Envelope required for a normalizable |psi|^2 (a bare tanh-MLP has flat tails,
     # so walkers random-walk outward and the energy never settles at E0).
-    model = LogWavefunction(
-        network=MLP(hidden=[32, 32], output_dim=1, hidden_activation=nn.tanh),
-        envelope=GaussianEnvelope(),
-        transform=NoBoundary(),
-    )
+    model = LogWavefunction((MLP(1, [32, 32], 1, key=jax.random.PRNGKey(0)), GaussianEnvelope()))
     result = train(
         shape=(128, 1),
         model=model,

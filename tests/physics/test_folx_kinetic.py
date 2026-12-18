@@ -16,9 +16,17 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from qvarnet import NoBoundary, Particles, PeriodicBoundary
-from qvarnet.ansatz import MLP, DeepSet, GaussianEnvelope, LogJastrow, LogWavefunction
-from qvarnet.ansatz._eqx.bridge import as_model
+from qvarnet import Particles, PeriodicBoundary
+from qvarnet.ansatz import (
+    MLP,
+    DeepSet,
+    GaussianEnvelope,
+    LogJastrow,
+    LogWavefunction,
+    PerParticle,
+    Pipe,
+)
+from qvarnet.ansatz.functional import as_model, functional
 from qvarnet.physics.hamiltonian.continuous import (
     CalogeroSutherlandHamiltonian,
     HarmonicOscillatorHamiltonian,
@@ -34,43 +42,35 @@ BATCH = 8
 
 
 def _init(model, dof, key=0):
-    k1, k2 = jax.random.split(jax.random.PRNGKey(key))
-    params = model.init(k1, jnp.zeros((1, dof)))
-    samples = jax.random.normal(k2, (BATCH, dof))
-    return params, samples
+    """``(apply, params, samples)``: the model's own parameters (drawn with its key) and Gaussian samples."""
+    params, apply = functional(model)
+    samples = jax.random.normal(jax.random.split(jax.random.PRNGKey(key))[1], (BATCH, dof))
+    return apply, params, samples
+
+
+K = jax.random.PRNGKey(0)
 
 
 def _mlp():
     dof = 6
-    model = MLP(hidden=[8], output_dim=1)
-    params, samples = _init(model, dof)
-    return model.apply, params, samples
+    return _init(MLP(dof, [8], 1, key=K), dof)
 
 
 def _cs_jastrow():
     n = 4
-    model = LogWavefunction(
-        transform=NoBoundary(),
-        network=MLP(hidden=[8], output_dim=1),
-        envelope=GaussianEnvelope(),
-        jastrow=LogJastrow(n_particles=n),
-    )
-    params, samples = _init(model, n)
-    return model.apply, params, samples
+    return _init(LogWavefunction((MLP(n, [8], 1, key=K), GaussianEnvelope(), LogJastrow(n))), n)
 
 
 def _pbc_deepset():
     n, n_dim, box = 4, 3, 5.0
-    model = LogWavefunction(
-        n_particles=n,
-        n_dim=n_dim,
-        transform=PeriodicBoundary(L=box),
-        network=DeepSet(phi_hidden=[8], F_hidden=[8], hidden_internal_dim=4),
+    bc = PeriodicBoundary(L=box)
+    net = DeepSet(bc.per_particle_dim(n_dim), [8], [8], 4, key=K)
+    model = LogWavefunction((Pipe(bc, PerParticle(n), net),), box=box)
+    params, apply = functional(model)
+    samples = (
+        jax.random.uniform(jax.random.split(jax.random.PRNGKey(0))[1], (BATCH, n * n_dim)) * box
     )
-    k1, k2 = jax.random.split(jax.random.PRNGKey(0))
-    params = model.init(k1, jnp.zeros((1, n * n_dim)))
-    samples = jax.random.uniform(k2, (BATCH, n * n_dim)) * box
-    return model.apply, params, samples
+    return apply, params, samples
 
 
 ANSATZE = {"mlp": _mlp, "cs_jastrow": _cs_jastrow, "pbc_deepset": _pbc_deepset}

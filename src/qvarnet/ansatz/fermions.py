@@ -1,11 +1,11 @@
-"""Fermionic networks (Equinox). Same maths as ansatz/mlp_fermions.py::FermionicMLP."""
+"""Fermionic networks: a Slater determinant of learned orbitals; returns (log|ψ|, phase)."""
 
 from collections.abc import Callable
 
 import jax
 from jax import numpy as jnp
 
-from qvarnet.ansatz._eqx.networks import Dense, lecun_normal
+from qvarnet.ansatz.networks import Dense, lecun_normal
 from qvarnet.core.component import Component, static
 
 

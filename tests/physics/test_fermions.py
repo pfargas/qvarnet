@@ -10,7 +10,7 @@ from qvarnet.core.output import split_log_psi
 
 def _fermion_model(n, d):
     return LogWavefunction(
-        network=FermionicMLP(architecture=[16], n_fermions=n, n_dim=d), envelope=GaussianEnvelope()
+        (FermionicMLP(n, [16], key=jax.random.PRNGKey(1), n_dim=d), GaussianEnvelope())
     )
 
 
@@ -18,13 +18,11 @@ def _fermion_model(n, d):
 def test_swap_flips_sign_keeps_amplitude(n, d):
     model = _fermion_model(n, d)
     x = jax.random.normal(jax.random.PRNGKey(0), (64, n * d))
-    params = model.init(jax.random.PRNGKey(1), x)
-
     p = x.reshape(64, n, d)
     x_swapped = p.at[:, [0, 1]].set(p[:, [1, 0]]).reshape(64, n * d)
 
-    la, ph = model.apply(params, x)
-    la_s, ph_s = model.apply(params, x_swapped)
+    la, ph = model(x)
+    la_s, ph_s = model(x_swapped)
     assert la.shape == ph.shape == (64,)
     assert jnp.allclose(la, la_s, atol=1e-5)
     assert jnp.allclose(jnp.cos(ph - ph_s), -1.0)  # phases differ by π

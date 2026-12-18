@@ -122,3 +122,19 @@ def test_from_named_refuses_mismatches():
         from_named(m, {**named, "extra": np.zeros(1)})
     with pytest.raises(ValueError, match="table"):
         from_named(m, {**named, "table": np.zeros(5, np.float32)})
+
+
+def test_params_are_never_weakly_typed():
+    """A weak param turns strong after one optax update -> new jit signature -> the training step recompiles."""
+    import jax.numpy as jnp
+
+    from qvarnet.ansatz import GaussianEnvelope, LogJastrow
+
+    for m in (
+        GaussianEnvelope(),
+        GaussianEnvelope(alpha=0.3),
+        GaussianEnvelope(alpha=jnp.asarray(0.3)),
+        LogJastrow(3),
+    ):
+        for leaf in jax.tree.leaves(m):
+            assert not leaf.weak_type, m
