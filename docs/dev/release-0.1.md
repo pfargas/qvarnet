@@ -31,7 +31,7 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | 11 | `quasiperiodic-bosons/investigations/common.py::Fixed` | Users freeze components by turning arrays into tuples, because `model_apply` is a static (hashed) jit argument. | design |
 | 12 | `projects/hard-rods/src/hard_rods/qmc.py::HardRodTrapHamiltonian` | `k * (N - k) * (y[..., 1:] - y[..., :-1])` broadcasts `(N-1,)` against `(B, N-1)`: the project cannot run under `raise`. Fixed only in the harness copy; the project is untouched. | user code |
 | 13 | `tests/test_folx_kinetic.py:140` | The test's own analytic model broadcast implicitly. **Fixed**. | test bug |
-| 14 | `core/serialization.py:24`, `vmc/run_io.py:96` | Checkpoint file names disagree. `load_checkpoint` defaults to `vmc_last_state.msgpack`, which nothing writes. `load_run(path, model)` reads `checkpoint.msgpack`, written only with `save_checkpoints=True`; after a default run (only `final_state.msgpack` exists) it **silently returns freshly initialised parameters** (verified). Strict xfails in `tests/api/test_checkpoints.py`. To be solved by the new checkpoint format of the migration. | bug |
+| 14 | `core/serialization.py:24`, `vmc/run_io.py:96` | Checkpoint file names disagree. `load_checkpoint` defaults to `vmc_last_state.msgpack`, which nothing writes. `load_run(path, model)` reads `checkpoint.msgpack`, written only with `save_checkpoints=True`; after a default run (only `final_state.msgpack` exists) it **silently returns freshly initialised parameters** (verified). Strict xfails in `tests/api/test_checkpoints.py`. To be solved by the new checkpoint format of the migration. **Fixed** in the new checkpoint format: one set of names (`CHECKPOINT`, `FINAL`, `NAN`), `load_run` reads `final_state.npz` and raises if absent. | bug |
 | 15 | `sampling/kernel.py:134`, `sampling/sampler.py:58` | The PBC wrap `x - L floor(x/L)` returns exactly `L` in float32 for `x = -tiny` (seen in a real run). Harmless for a periodic ψ; a histogram over `[0, L)` drops the sample. The same formula is duplicated in two files. **Won't fix** (2026-12-18): `np.histogram` closes its last bin, so the usual analysis is unaffected. | edge case |
 | 16 | `callbacks/builtin.py:36` | `RunOutputCallback` docstring promises `best_<label>_<rank>.msgpack`; it writes only `final_state.msgpack`. | stale doc |
 | 17 | `physics/hamiltonian/laplacian.py:63` | `central_difference` with `h = 1e-4` in float32: rounding error ~ ε/h² ~ 10. Measured on the HO model: max error of E_loc = 101 for |E_loc| ~ 1.6. Usable only in float64. **Won't fix** (2026-12-18): never used in production; candidate for removal in the 0.1 API cleanup. Its implicit `(B, dof) + (dof,)` broadcast is **fixed** (bit-identical). | numerics |
@@ -53,7 +53,11 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | Unused anywhere (projects, tests): HalfSpinNonInteractingFermion and FermionicMLP2ferms (both return ψ, not log ψ), the three LogExponentialMLP* models, SubtractCM, AppendPairwiseDiffs, BoundaryModel. MessagePassingGNN: only `hard-rods/scripts/gnn_poc.py` | **dropped from 0.1** (decided 2026-12-18); still in git history before this commit |
 | LogWavefunction as a composition: terms, maps, `Pipe` (nestable), declared `period`, `box=L` check | done in `ansatz/_eqx/compose.py` (decided 2026-12-18). All 6 regression cases rebuilt from Equinox pieces (`tests/regression/cases_eqx.py`) pass the Linen goldens through the current engine via `EqxApply`. log ψ, ∇ₓ, E_loc (every Laplacian), O, energy gradients: bit-identical. SR / minSR / imaginary time: 1e-14 to 2e-9 relative, inside tolerance. Likely cause (not verified): parameters are flattened in a different order (Linen sorts slot names, Equinox follows the term order), so the S matrix is permuted and the solve rounds differently |
 | Hamiltonians: `flax.struct` -> `eqx.Module`; `local_energy(model, x, key=None)` | done. The engine wraps its `(params, apply)` with `as_model` (`ansatz/_eqx/bridge.py`) until the driver takes Equinox models; the `__self__` introspection now lives only in `LinenModel`, removed with Linen. Regression: Linen path bit-identical (318/318), Equinox path unchanged; slow suite passes |
-| Driver, TrainState, checkpoint format, removing Linen | next |
+| Driver takes Equinox models (`ansatz/functional.py`: model -> `(params, apply)`) | done; the golden training traces (40 epochs, warm-up, sampling, Adam) are **bit-identical** with the same ansatz built from Equinox components (`tests/training/test_golden_trace.py`, framework=eqx) |
+| `VMCState` without Flax (`eqx.Module`; same update as `TrainState`) | done |
+| Checkpoint format `qvarnet-checkpoint-1`: one `.npz`, `step`, `params:<name>`, `opt_state:<name>` | done (`core/serialization.py`). Finding 14 fixed: `load_run` reads `final_state.npz` (always written) and raises if the file is missing. Old `.msgpack` next to a missing `.npz` raises instead of silently starting over. Walkers / RNG key / MCMC step size are still not saved: resume behaviour unchanged (walkers re-initialised and warmed up) |
+| `convert_checkpoint(old, new, model, optimizer, slots)` | done (`vmc/convert.py`); tested on a file written by Flax: same log ψ, Adam moments in the right fields. Needs flax only to read the old file |
+| Removing Linen; tests on Equinox models; goldens re-keyed | next |
 
 API changes for users (to go into the 0.1 migration guide):
 - Parameters are set where the component is built: `GaussianEnvelope(alpha=0.3)` (was `init=0.3`),
@@ -65,6 +69,9 @@ API changes for users (to go into the 0.1 migration guide):
 - `ham.local_energy(model, x, key=None)` and `ham.kinetic_local_energy(model, x)` take the model itself
   (was `(params, x, model.apply)`). Any callable `model(x)` works, e.g. `lambda x: f(params, x)`.
 - `potential_energy` may return `(B,)`, `(B, 1)` or a scalar; any other shape now raises instead of broadcasting.
+- Checkpoints are `.npz` (`checkpoint.npz`, `final_state.npz`, `nan_checkpoint.npz`), readable with `numpy.load`.
+  Old runs: `qvarnet.vmc.convert_checkpoint(...)`. `load_run(path, model)` now reads the final state by default and
+  raises when the file is missing (it used to return freshly initialised parameters).
 
 ## Status (updated after the triage)
 

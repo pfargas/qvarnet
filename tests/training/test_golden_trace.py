@@ -82,13 +82,40 @@ def _record_initial_params(scenario: str):
     np.savez(_params_path(scenario), **named_from_params(params))
 
 
-def _run(scenario: str, tmpdir: str):
+def _eqx_model_and_params(scenario: str):
+    """The same ansatz built from Equinox components, with the stored parameters put in by name."""
+    import jax
+
+    import qvarnet.ansatz._eqx as E
+    from qvarnet.core.linen_names import linen_to_eqx_name
+    from qvarnet.core.named import from_named
+
+    k = jax.random.PRNGKey(0)  # irrelevant: every parameter is overwritten below
+    if scenario == "ho_adam":
+        model = E.LogWavefunction((E.MLP(1, [16, 16], 1, key=k), E.GaussianEnvelope()))
+    else:
+        model = E.LogWavefunction((E.MLP(5, [32, 32], 1, key=k), E.GaussianEnvelope()))
+    slots = {"network": "terms[0]", "envelope": "terms[1]"}
+    z = np.load(_params_path(scenario))
+    named = {}
+    for name in z.files:
+        slot, rest = name.split("/", 1)
+        named[f"{slots[slot]}.{linen_to_eqx_name('params.' + rest.replace('/', '.'))}"] = z[name]
+    bridge = E.EqxApply(model)
+    return model, from_named(bridge.params, named)
+
+
+def _run(scenario: str, tmpdir: str, framework: str = "linen"):
     """One fixed-seed training run from stored initial parameters. Must stay byte-stable."""
+    if framework == "eqx":
+        model, init = _eqx_model_and_params(scenario)
+    else:
+        model, init = _model(scenario), initial_params(scenario)
     if scenario == "ho_adam":
         return train(
             shape=SHAPES[scenario],
-            model=_model(scenario),
-            init_params=initial_params(scenario),
+            model=model,
+            init_params=init,
             optimizer=optax.adam(1e-2),
             hamiltonian=HarmonicOscillatorHamiltonian(omega=1.0),
             training_config=TrainingConfig(
@@ -116,8 +143,8 @@ def _run(scenario: str, tmpdir: str):
     if scenario in ("rods_ordered", "rods_ordered_warm"):
         return train(
             shape=SHAPES[scenario],
-            model=_model(scenario),
-            init_params=initial_params(scenario),
+            model=model,
+            init_params=init,
             # lr 3e-4, not the notebook's 3e-3: at 3e-3 this ansatz runs away to
             # E ~ -29 within 40 epochs (jastrow=None has no impenetrability node,
             # so the wedge-restricted energy has no lower bound). A golden trace
@@ -149,9 +176,9 @@ def _run(scenario: str, tmpdir: str):
     raise ValueError(f"unknown scenario {scenario!r}")
 
 
-def trace_of(scenario: str) -> dict:
+def trace_of(scenario: str, framework: str = "linen") -> dict:
     with tempfile.TemporaryDirectory() as tmpdir:
-        result = _run(scenario, tmpdir)
+        result = _run(scenario, tmpdir, framework)
     h = result.history
     out = {name: np.asarray(h.get(name), dtype=np.float64) for name in TRACKED}
     out["acceptance_rate"] = np.asarray(
@@ -166,14 +193,16 @@ def trace_of(scenario: str) -> dict:
 SCENARIOS = ("ho_adam", "rods_ordered", "rods_ordered_warm")
 
 
+@pytest.mark.parametrize("framework", ["linen", "eqx"])
 @pytest.mark.parametrize("scenario", SCENARIOS)
-def test_trace_is_bit_identical(scenario):
+def test_trace_is_bit_identical(scenario, framework):
+    """Also for the same ansatz built from Equinox components: the driver must not care which it trains."""
     path = GOLDEN_DIR / f"golden_{scenario}.npz"
     if not path.is_file():
         pytest.skip(f"no golden for {scenario}; generate with --update")
 
     golden = np.load(path)
-    actual = trace_of(scenario)
+    actual = trace_of(scenario, framework)
 
     assert set(golden.files) == set(actual), (
         f"{scenario}: tracked quantities changed "

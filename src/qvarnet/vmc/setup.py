@@ -13,6 +13,7 @@ import jax.numpy as jnp
 import optax
 from jax import random
 
+from qvarnet.ansatz.functional import functional
 from qvarnet.ansatz.probability import build_prob_fn
 from qvarnet.callbacks import (
     CheckpointCallback,
@@ -21,7 +22,7 @@ from qvarnet.callbacks import (
     SnapshotCallback,
 )
 from qvarnet.core.coords import LabCoords
-from qvarnet.core.serialization import load_checkpoint
+from qvarnet.core.serialization import CHECKPOINT, load_checkpoint
 from qvarnet.optim.losses import CuspLoss, make_cusp_configs, make_cusp_pair_indices
 from qvarnet.optim.qgt import DEFAULT_QGT_CONFIG, QGTConfig
 from qvarnet.physics.boundaries import PeriodicBoundary
@@ -38,6 +39,8 @@ def _is_periodic_ansatz(model) -> bool:
 
     Only drives the PBC mismatch warning, so a false negative costs nothing.
     """
+    if getattr(model, "box", None) is not None:  # Equinox LogWavefunction: the declared box
+        return True
     for attr in ("transform", "boundary"):
         if isinstance(getattr(model, attr, None), PeriodicBoundary):
             return True
@@ -224,12 +227,10 @@ def build_context(
 
     key = random.PRNGKey(training_config.rng_seed)
 
-    params = model.init(key, jnp.ones(coord_mode.model_input_shape(shape)))
-    effective_apply = coord_mode.wrap_model_apply(model.apply)
+    params, apply = functional(model, key, coord_mode.model_input_shape(shape))
+    effective_apply = coord_mode.wrap_model_apply(apply)
     state = VMCState.create(apply_fn=effective_apply, params=params, tx=optimizer)
-    state = load_checkpoint(
-        state, path=training_config.checkpoint_path, filename="checkpoint.msgpack"
-    )
+    state = load_checkpoint(state, path=training_config.checkpoint_path, filename=CHECKPOINT)
     # Warm start from supplied parameters (e.g. an earlier run's best snapshot):
     # new params, but a fresh optimizer state and step=0 — a separate training that
     # merely begins from a good point. A real checkpoint above still wins

@@ -5,12 +5,16 @@ import dataclasses
 import json
 import os
 
-import flax
 import jax
-import jax.numpy as jnp
 
+from qvarnet.ansatz.functional import functional
 from qvarnet.core.coords import CoordMode, JacobiCoords, LabCoords
-from qvarnet.core.serialization import load_checkpoint, save_checkpoint  # noqa: F401
+from qvarnet.core.serialization import (  # noqa: F401
+    FINAL,
+    load_checkpoint,
+    load_params,
+    save_checkpoint,
+)
 from qvarnet.vmc.config import CuspConfig, TrainingConfig
 
 # ---------------------------------------------------------------------------
@@ -93,13 +97,14 @@ LoadedRun = collections.namedtuple(
 )
 
 
-def load_run(path, model, checkpoint_filename="checkpoint.msgpack"):
+def load_run(path, model, checkpoint_filename=FINAL):
     """Load the parameters and config of a finished run into ``model``.
 
     Args:
         path: the checkpoint_path used during training.
         model: the ansatz to load into — construct the same one you trained with.
-        checkpoint_filename: which checkpoint to load (default "checkpoint.msgpack").
+        checkpoint_filename: which checkpoint to load (default "final_state.npz", written when training ends;
+            "checkpoint.npz" is the rolling one, written only with ``save_checkpoints=True``).
 
     Returns:
         LoadedRun(model, params, training_config, coord_mode)
@@ -129,15 +134,14 @@ def load_run(path, model, checkpoint_filename="checkpoint.msgpack"):
     # from the checkpoint (ignore optimizer state — load_run is for inference).
     init_shape = coord_mode.model_input_shape(sample_shape)
     key = jax.random.PRNGKey(0)
-    params = model.init(key, jnp.ones(init_shape))
+    params = functional(model, key, init_shape)[0]
 
     checkpoint_dir = os.path.join(path, "checkpoints")
     ckpt_path = os.path.join(checkpoint_dir, checkpoint_filename)
-    if os.path.exists(ckpt_path):
-        with open(ckpt_path, "rb") as f:
-            bytes_data = f.read()
-        raw = flax.serialization.msgpack_restore(bytes_data)
-        params = flax.serialization.from_state_dict(params, raw["params"])
+    if not os.path.exists(ckpt_path):  # never fall back to freshly initialised parameters
+        present = sorted(os.listdir(checkpoint_dir)) if os.path.isdir(checkpoint_dir) else []
+        raise FileNotFoundError(f"{ckpt_path} does not exist; {checkpoint_dir} holds {present}")
+    params = load_params(params, ckpt_path)
 
     return LoadedRun(
         model=model,

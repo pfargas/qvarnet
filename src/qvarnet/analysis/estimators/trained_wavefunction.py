@@ -25,6 +25,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from qvarnet.analysis.estimators import kernels
+from qvarnet.ansatz.functional import apply_of
 from qvarnet.ansatz.probability import build_prob_fn
 from qvarnet.core.coords import CoordMode, JacobiCoords, LabCoords
 from qvarnet.core.output import split_log_psi
@@ -36,8 +37,8 @@ class TrainedWavefunction:
     """A trained wavefunction ψ(x) with params, coordinates and box baked in.
 
     Args:
-        model: Flax module mapping lab coords ``(..., N*d) -> log|ψ|``.
-        params: full Flax variables dict (as returned by ``model.init`` /
+        model: the ansatz (Equinox, or Linen until it is removed), lab coords ``(..., N*d) -> log ψ``.
+        params: its trainable parameters (``result.final_params``; Linen: the variables dict from ``model.init`` /
             ``TrainResult.best_params()`` / ``load_run().params``).
         n_particles: number of physical particles N.
         n_dim: spatial dimension (currently 1).
@@ -82,7 +83,8 @@ class TrainedWavefunction:
         self.lab_dof = self.n_particles * self.n_dim
 
         # walker-space log|ψ|² for MCMC; lab-space log|ψ| for everything else
-        self._prob_fn = build_prob_fn(self.coord_mode.wrap_model_apply(model.apply))
+        self._apply = apply_of(model)
+        self._prob_fn = build_prob_fn(self.coord_mode.wrap_model_apply(self._apply))
         self._key = jax.random.PRNGKey(seed)
 
         self._samples = None  # lab coords, (M, lab_dof)
@@ -119,11 +121,11 @@ class TrainedWavefunction:
 
     def log_psi(self, x):
         """log|ψ(x)| with everything baked. ``x``: lab coords ``(..., N*d)`` → ``(...,)``."""
-        return split_log_psi(self.model.apply(self.params, jnp.asarray(x)))[0]
+        return split_log_psi(self._apply(self.params, jnp.asarray(x)))[0]
 
     def phase(self, x):
         """Phase of ψ(x) (0 or π for a real signed ψ). ``x``: ``(..., N*d)`` → ``(...,)``."""
-        return split_log_psi(self.model.apply(self.params, jnp.asarray(x)))[1]
+        return split_log_psi(self._apply(self.params, jnp.asarray(x)))[1]
 
     # -- sampling ------------------------------------------------------------
 

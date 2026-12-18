@@ -9,6 +9,7 @@ lives in sibling packages, so a future method (DMC, PIGS, t-VMC) can reuse it.
 """
 
 from qvarnet.vmc.context import TrainContext
+from qvarnet.vmc.convert import convert_checkpoint
 from qvarnet.vmc.driver import VMC, train
 from qvarnet.vmc.result import TrainResult
 from qvarnet.vmc.state import VMCState
@@ -26,6 +27,7 @@ __all__ = [
     "TrainContext",
     "TrainResult",
     "VMCState",
+    "convert_checkpoint",
     "make_update_fn",
     "compute_step",
     "energy_fn",

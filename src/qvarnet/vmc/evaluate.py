@@ -20,6 +20,7 @@ import numpy as np
 from jax import random
 
 from qvarnet.ansatz._eqx.bridge import as_model
+from qvarnet.ansatz.functional import apply_of
 from qvarnet.ansatz.probability import build_prob_fn
 from qvarnet.core.coords import LabCoords
 from qvarnet.sampling import Metropolis
@@ -96,7 +97,7 @@ def evaluate(
     sampler = sampler or Metropolis()
     hamiltonian = hamiltonian.replace(coord_mode=coord_mode)
     n_chains, dof = shape
-    effective_apply = coord_mode.wrap_model_apply(model.apply)
+    effective_apply = coord_mode.wrap_model_apply(apply_of(model))
     prob_fn = build_prob_fn(effective_apply)
 
     key = random.PRNGKey(rng_seed)

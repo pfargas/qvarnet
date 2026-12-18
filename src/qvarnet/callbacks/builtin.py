@@ -4,7 +4,7 @@ import os
 import jax.numpy as jnp
 
 from qvarnet.callbacks.base import Callback
-from qvarnet.core.serialization import save_checkpoint
+from qvarnet.core.serialization import CHECKPOINT, FINAL, NAN, save_checkpoint
 
 _BUILTIN_METRICS = {
     "energy": lambda s: float(s.energy),
@@ -39,8 +39,7 @@ class RunOutputCallback(Callback):
 
     Added automatically by VMC with ``n=1, metric=["energy"]`` unless you pass your
     own instance. Writes ``history.csv`` (per-epoch scalars only, so it stays small
-    whatever the model size) and ``checkpoints/best_<label>_<rank>.msgpack``
-    (0-indexed, 0 = best).
+    whatever the model size) and the final state, ``checkpoints/final_state.npz``.
 
     Args:
         n: how many best states to keep per metric.
@@ -70,7 +69,7 @@ class RunOutputCallback(Callback):
         # param-free MetricsHistory that returns in roadmap step 6 (snapshot policy:
         # none/every_n/all/best_k). For now persist the final live state so a
         # resumable checkpoint always exists.
-        save_checkpoint(state, self.path, filename="final_state.msgpack")
+        save_checkpoint(state, self.path, filename=FINAL)
 
 
 class NaNCallback(Callback):
@@ -82,7 +81,7 @@ class NaNCallback(Callback):
     def on_step_end(self, step, state, metrics):
         if jnp.isnan(metrics["energy"]):
             print(f"NaN detected at step {step}. Stopping.")
-            save_checkpoint(state, path=self.checkpoint_path, filename="nan_checkpoint.msgpack")
+            save_checkpoint(state, path=self.checkpoint_path, filename=NAN)
             return True
         return False
 
@@ -96,7 +95,7 @@ class CheckpointCallback(Callback):
 
     def on_step_end(self, step, state, metrics):
         if step % self.save_every == 0:
-            save_checkpoint(state, path=self.checkpoint_path, filename="checkpoint.msgpack")
+            save_checkpoint(state, path=self.checkpoint_path, filename=CHECKPOINT)
         return False
 
 
