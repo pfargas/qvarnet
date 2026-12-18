@@ -19,7 +19,7 @@ METHODS = [
     pytest.param(
         "hutchinson",
         marks=pytest.mark.xfail(
-            strict=True, raises=TypeError, reason="finding 1: Rademacher probes hard-coded float32"
+            strict=True, raises=TypeError, reason="finding 1, won't fix for now: Hutchinson is float32-only by decision"
         ),
     ),
 ]

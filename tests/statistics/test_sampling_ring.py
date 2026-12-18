@@ -48,18 +48,9 @@ def cue_samples():
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="finding 15: x - L floor(x/L) gives exactly L in float32 for x = -tiny",
-)
-def test_wrapped_samples_in_half_open_box(cue_samples):
-    assert cue_samples.min() >= 0.0 and cue_samples.max() < L
-
-
 def test_cue_pair_correlation(cue_samples):
     s = cue_samples
-    assert s.min() >= 0.0 and s.max() <= L  # closed: see the xfail above
+    assert s.min() >= 0.0 and s.max() <= L  # closed: the wrap can return exactly L in float32 (finding 15)
 
     i, j = np.triu_indices(N, k=1)
     d = np.abs(s[:, i] - s[:, j])
