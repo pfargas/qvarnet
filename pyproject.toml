@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Modular ANNs for VMC scheme"
 authors = [{ name = "Pau Fargas", email = "pau.fargas@upc.edu" }]
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     # Core JAX stack
@@ -94,3 +96,6 @@ quote-style = "double"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--tb=short"
+markers = [
+    "slow: trains to convergence (minutes). Skip in the dev loop with -m \"not slow\".",
+]
