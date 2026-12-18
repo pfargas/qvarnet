@@ -1,5 +1,7 @@
 """Rules of the Equinox composition (ansatz/_eqx/compose.py): pipes, nesting, declared periods, the box check."""
 
+import warnings
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -110,3 +112,16 @@ def test_check_shapes_reports_size_mismatch():
     )  # forgot feature_dim: N, not 2N
     with pytest.raises(ValueError, match="expects 4 inputs"):
         E.check_shapes(psi, N)
+
+
+def test_driver_warns_when_model_and_sampler_boxes_differ():
+    from qvarnet.sampling.config import SamplingConfig
+    from qvarnet.vmc.setup import _warn_on_pbc_mismatch
+
+    psi = E.LogWavefunction((E.LogJastrow(N, L=L),), box=L)
+    cfg = dict(step_size=0.5, chain_length=11, thermalization_steps=10, thinning_factor=1)
+    with pytest.warns(UserWarning, match="differ"):
+        _warn_on_pbc_mismatch(psi, SamplingConfig(box_L=L + 1.0, **cfg))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _warn_on_pbc_mismatch(psi, SamplingConfig(box_L=L, **cfg))  # same box: silent

@@ -66,5 +66,5 @@ a lower bound on the true uncertainty. The correction factor is sqrt(τ_int), wh
 `analysis/mcmc.py::iat_geyer` will already compute for you from a trace.
 
 Fixing it will change `at_mc_floor` and `target_rel_err` decisions, so
-`tests/test_golden_trace.py` will need regenerating with that change recorded as
+`tests/training/test_golden_trace.py` will need regenerating with that change recorded as
 deliberate.

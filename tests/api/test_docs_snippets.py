@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
-PAGES = ["explainers/wavefunctions.md"]
+PAGES = ["explainers/wavefunctions.md", "explainers/bsplines.md", "migration-0.1.md"]
 
 
 @pytest.mark.parametrize("page", PAGES)

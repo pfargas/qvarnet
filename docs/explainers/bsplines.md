@@ -1,6 +1,6 @@
 # B-spline Jastrow
 
-Implementation: `BSplineJastrow` in `src/qvarnet/ansatz/jastrow.py`. Test: `tests/test_bspline_jastrow.py`.
+Implementation: `BSplineJastrow` in `src/qvarnet/ansatz/jastrow.py`. Test: `tests/physics/test_bspline_jastrow.py`.
 
 ## Ansatz
 
@@ -108,34 +108,50 @@ $$
 ## Code
 
 ```python
-from qvarnet.ansatz import BSplineJastrow, LogWavefunction
+import jax
+import qvarnet as qv
 
-jastrow = BSplineJastrow(
+N, L = 7, 7.0
+bc = qv.PeriodicBoundary(L)
+jastrow = qv.BSplineJastrow(
     n_particles=N,
-    r_cut=2.0,      # open: a few mean spacings; periodic: <= L/2
-    n_knots=8,      # M; M-1 free coefficients
+    r_cut=L / 2,    # open: a few mean spacings; periodic: <= L/2
+    n_knots=8,      # M; M-1 free coefficients (M with mirror_end)
     cusp=0.0,       # u'(0)
-    L=None,         # box length, None = open
+    L=L,            # box length, None = open
 )
-model = LogWavefunction(network=net, jastrow=jastrow, n_particles=N, n_dim=1)
+net = qv.Pipe(bc, qv.PerParticle(N), qv.DeepSet(bc.per_particle_dim(1), [8], [8], key=jax.random.PRNGKey(0)))
+model = qv.LogWavefunction((net, jastrow), box=L)
 ```
 
 Input `(..., N)` (1D raw coords), output `(..., 1)`.
 
-Evaluation: dense, all $M+3$ basis functions per pair → cost $O(N^2 M)$. Fine for $M \sim 10$; switch to gathering the 4 active splines per pair if $M$ gets large.
+`mirror_end=True` (periodic, `r_cut = L/2` only) frees one more coefficient: $u(L/2) = u'(L/2) = 0$ but
+$u''(L/2)$ is learned, and $\log J$ stays $C^2$ across $r = L/2$ under the minimum image.
+
+Evaluation is local: each pair distance touches only the 4 B-splines that are non-zero there, so the
+cost is $O(N^2)$ whatever $M$ (checked against the dense $O(N^2 M)$ form in the tests). The Jastrow
+also provides closed-form $\partial_k \log J$ and $\partial_k^2 \log J$ (`derivs`): as a term of a
+`LogWavefunction` its part of the kinetic energy is computed analytically, and autodiff only sees the
+rest of the ansatz.
 
 ## Limitations / open choices
 
 - 1D only (`x` is `(..., N)`). Higher $d$ needs $r = \lVert \mathbf{r}_i - \mathbf{r}_j \rVert$ and reshaping.
-- Cannot represent a singular core $\lambda \log r$ (Calogero–Sutherland). Combine with `LogJastrow` via a wrapper that sums both (not written; `LogWavefunction` takes one `jastrow`).
+- Cannot represent a singular core $\lambda \log r$ (Calogero–Sutherland). Add a `LogJastrow` as another
+  term of the `LogWavefunction`: terms are summed.
 - Same $u$ for all pairs: no spin-resolved $u_{\uparrow\uparrow}, u_{\uparrow\downarrow}$ for fermions yet.
-- Choice of $r_\text{cut}$ and $M$ is untested on real runs: no evidence yet on what values work.
+- Choice of $r_\text{cut}$ and $M$: used in production in `projects/quasiperiodic-bosons`, but there is no
+  systematic study here of which values work.
 
 ## Test
 
-`tests/test_bspline_jastrow.py` checks, with random coefficients:
+`tests/physics/test_bspline_jastrow.py` checks, with random coefficients:
 - $u'(0) = \gamma$ for $\gamma \in \{0, 0.7\}$,
-- $u, u', u''$ vanish at $r_\text{cut}$, $u = 0$ past it,
-- $L$-periodicity under $x_0 \to x_0 + L$, output shape `(batch, 1)`.
+- $u, u', u''$ vanish at $r_\text{cut}$, $u = 0$ past it (with `mirror_end`: $u = u' = 0$ at $L/2$, $C^2$ across it),
+- $L$-periodicity under $x_0 \to x_0 + L$, output shape `(batch, 1)`,
+- local evaluation equal to the dense one (value, $\nabla_x$, $\nabla^2_x$, $\partial/\partial c$),
+- `derivs` equal to autodiff (float64, to 1e-12), and the analytic kinetic energy equal to the full Hessian,
+- float32 `derivs` within 1e-4 of float64 (guards against reduced-precision matmuls on GPU).
 
-Run: `uv run pytest -q tests/test_bspline_jastrow.py`.
+Run: `uv run pytest -q tests/physics/test_bspline_jastrow.py`.

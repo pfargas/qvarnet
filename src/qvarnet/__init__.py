@@ -50,7 +50,16 @@ from qvarnet.ansatz import (
     PolynomialEnvelope,
     check_shapes,
 )
-from qvarnet.core.component import Component, const, freeze, n_trainable, param, static
+from qvarnet.core.component import (
+    Component,
+    const,
+    freeze,
+    n_trainable,
+    param,
+    static,
+    trainable,
+    with_params,
+)
 from qvarnet.core.coords import JacobiCoords, LabCoords
 from qvarnet.physics.boundaries import (
     BoundaryHamiltonian,
@@ -117,6 +126,8 @@ __all__ = [
     "static",
     "freeze",
     "n_trainable",
+    "trainable",
+    "with_params",
     # ansatz: composition
     "LogWavefunction",
     "Pipe",

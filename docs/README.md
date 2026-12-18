@@ -13,8 +13,12 @@ question it answers*, not by how long it is.
 `scripts/check_docs.py` enforces the first row: a docstring over ~14 lines (24 for a
 module) is almost always rationale or a tutorial that belongs in one of the others.
 
+Upgrading from before 0.1: **[migration-0.1.md](migration-0.1.md)**.
+
 ## Explainers
 
+- [wavefunctions.md](explainers/wavefunctions.md) — building an ansatz: terms, `Pipe`,
+  periodic boxes, your own components, what gets trained. **Start here to write a model.**
 - [convergence-diagnostics.md](explainers/convergence-diagnostics.md) — Geweke,
   Heidelberger–Welch, split-R̂, the three-referee verdict, the V-score. **Start here
   if `result.diagnose()` printed something you could not read.**
@@ -27,8 +31,10 @@ module) is almost always rationale or a tutorial that belongs in one of the othe
   large N, and how to write a constrained sampler.
 - [coordinates.md](explainers/coordinates.md) — lab vs Jacobi coordinates: what the
   sampler moves and what the ansatz sees.
-- [periodic-systems.md](explainers/periodic-systems.md) — the independent PBC toggles
-  and how they go wrong together.
+- [periodic-systems.md](explainers/periodic-systems.md) — ansatz, sampler and potential
+  must agree on the box: what is checked and what is only warned about.
+- [bsplines.md](explainers/bsplines.md) — the cubic B-spline Jastrow: cusp, cutoff,
+  periodicity, closed-form derivatives.
 
 ## Decision records
 

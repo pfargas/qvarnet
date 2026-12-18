@@ -138,3 +138,17 @@ def test_params_are_never_weakly_typed():
     ):
         for leaf in jax.tree.leaves(m):
             assert not leaf.weak_type, m
+
+
+def test_trainable_and_with_params_round_trip():
+    import qvarnet as qv
+
+    psi = qv.LogWavefunction(
+        (qv.MLP(2, [4], key=jax.random.PRNGKey(0)), qv.GaussianEnvelope(alpha=0.3))
+    )
+    p = qv.trainable(psi)
+    p2 = jax.tree.map(lambda a: a + 1.0, p)
+    psi2 = qv.with_params(psi, p2)
+    assert float(psi2.terms[1].alpha) == pytest.approx(1.3)
+    x = jnp.ones((3, 2))
+    assert jnp.array_equal(qv.with_params(psi, p)(x)[0], psi(x)[0])

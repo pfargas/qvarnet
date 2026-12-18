@@ -44,7 +44,18 @@ def _warn_on_pbc_mismatch(model, sampling_config):
     """
     ansatz_periodic = _is_periodic_ansatz(model)
     sampler_periodic = bool(sampling_config.box_L)
-    if ansatz_periodic and not sampler_periodic:
+    if (
+        ansatz_periodic
+        and sampler_periodic
+        and abs(model.box - sampling_config.box_L) > 1e-12 * model.box
+    ):
+        warnings.warn(
+            f"The model's box (LogWavefunction(box={model.box})) and the sampler's box "
+            f"(sampling_config.box_L={sampling_config.box_L}) differ: walkers are wrapped into a box of another size "
+            "than the one the ansatz is periodic in.",
+            stacklevel=2,
+        )
+    elif ansatz_periodic and not sampler_periodic:
         warnings.warn(
             "Model uses a PeriodicBoundary ansatz but the sampler is not wrapped "
             "(sampling_config.box_L is None): walkers diffuse on the covering space. "

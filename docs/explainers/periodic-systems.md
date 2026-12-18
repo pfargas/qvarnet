@@ -1,24 +1,41 @@
-# Periodic systems: four toggles that must agree
+# Periodic systems
 
-Periodicity in a VMC run is not one switch. It is four, and they are independent by
-design because there are legitimate reasons to set them separately — which also means
-they can silently disagree.
+A periodic run has three parts that must agree on the box L. One is checked when the model is
+built; the driver warns about the others.
 
-| toggle | what it does | set by |
-|---|---|---|
-| periodic **ansatz** | log\|ψ\| is L-periodic | `PeriodicBoundary(L)` as the model's `transform` |
-| periodic **sampler** | proposals folded into [0, L) | `SamplingConfig(box_L=L)` |
-| periodic **potential** | pair distances use the minimum image | `BoundaryHamiltonian._min_image(dx)` |
-| periodic **Jastrow** | the correlation factor is L-periodic | `LogJastrow(n_particles=N, L=L)` |
+| part | what it does | set by | checked |
+|---|---|---|---|
+| **ansatz** | log\|ψ\| is L-periodic | `LogWavefunction(terms, box=L)` | when built: every term must have period L/k, or it raises |
+| **sampler** | proposals folded into [0, L) | `SamplingConfig(box_L=L)` | the driver warns if it disagrees with the ansatz |
+| **potential** | pair distances use the minimum image | `BoundaryHamiltonian` with `boundary=PeriodicBoundary(L)` | not checked: your Hamiltonian's business |
 
-`VMC` warns on the two ansatz/sampler mismatches rather than forbidding them:
+## The ansatz: declared, not guessed
 
-- **Periodic ansatz, unwrapped sampler.** The energy is still unbiased (|ψ|² is
-  periodic, so the estimator is fine), but walkers diffuse on the covering space and
-  sampled positions come out unwrapped. Fold them before computing any
-  position-binned observable, or set `box_L`.
-- **Wrapped sampler, non-periodic ansatz.** log\|ψ\| is discontinuous across the box
-  face, so the energy is *biased* there. This one is a real error.
+Every piece of an ansatz declares its period (`None` or L, see
+[wavefunctions.md](wavefunctions.md)). With `box=L`, `LogWavefunction` refuses any term that is not
+L-periodic:
+
+- a confining envelope (`GaussianEnvelope`, `PolynomialEnvelope`): there is no trap on a ring;
+- a network on raw coordinates: put `PeriodicBoundary(L)` in front of it with `Pipe`;
+- an open-boundary Jastrow (`LogJastrow(n)` without `L`);
+- a component of yours that declares no period.
+
+A term that *is* periodic is accepted whatever it is, e.g. a one-body spline or cosine on the lattice
+period. The check covers what the code can know: a component that declares `period = L` but is not
+periodic is not caught.
+
+## The sampler: `box_L`
+
+`VMC` warns on the three ways ansatz and sampler can disagree, rather than forbidding them:
+
+- **Periodic ansatz, unwrapped sampler.** The energy is still unbiased (|ψ|² is periodic, so the
+  estimator is fine), but walkers diffuse on the covering space and sampled positions come out
+  unwrapped. Fold them before computing any position-binned observable, or set `box_L`.
+- **Wrapped sampler, non-periodic ansatz.** log\|ψ\| is discontinuous across the box face, so the
+  energy is *biased* there. This one is a real error.
+- **Both periodic, different L.** Never what you meant.
+
+The box is [0, L): a walker at exactly L is the same point as one at 0.
 
 ## The periodic Jastrow
 
@@ -26,13 +43,7 @@ On a ring the open-boundary form λ·Σ log\|xᵢ−xⱼ\| is not periodic. The 
 
     log J = lambda * sum_{i<j} log |sin(pi (x_i - x_j) / L)|
 
-is the exactly L-periodic analogue: invariant under xₖ → xₖ + L and smooth everywhere
-except the physical coincidence cusp. A minimum-image `log|xᵢ−xⱼ|` would instead
-acquire a spurious derivative kink at L/2.
-
-## Envelopes do not belong on a ring
-
-A confining envelope (Gaussian, quartic) breaks L-periodicity of log|ψ|: there is no
-trap on a ring, and the envelope is applied to raw coordinates. `LogWavefunction`
-warns if you combine `PeriodicBoundary` with an envelope. Use `envelope=None` and put
-the interaction physics in a periodic Jastrow instead.
+is the exactly L-periodic analogue (`LogJastrow(n, lam=..., L=L)`): invariant under
+xₖ → xₖ + L and smooth everywhere except the physical coincidence cusp. A minimum-image
+`log|xᵢ−xⱼ|` would instead acquire a spurious derivative kink at L/2. `BSplineJastrow(..., L=L)`
+uses minimum-image distances with `r_cut ≤ L/2`, so it is periodic too; see [bsplines.md](bsplines.md).

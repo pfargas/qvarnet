@@ -37,6 +37,8 @@ __all__ = [
     "const",
     "static",
     "freeze",
+    "trainable",
+    "with_params",
     "Frozen",
     "partition",
     "combine",
@@ -165,6 +167,16 @@ def partition(model):
 
 
 combine = eqx.combine
+
+
+def trainable(model):
+    """The trainable parameters of ``model`` (what the driver optimises and ``result.final_params`` holds)."""
+    return partition(model)[0]
+
+
+def with_params(model, params):
+    """``model`` with its trainable parameters replaced by ``params`` (e.g. ``result.final_params``)."""
+    return combine(params, partition(model)[1])
 
 
 def n_trainable(model):

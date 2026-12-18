@@ -61,7 +61,11 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | Removing Linen | done. `qvarnet.ansatz` holds the Equinox components under their public names; flax is no longer a dependency (extra `convert`, and the test group, for reading pre-0.1 checkpoints). Regression goldens and trace starting parameters re-keyed to Equinox names, **values untouched** (370 + 21 arrays, checked equal): they still hold the numbers recorded with Linen. Traces bit-identical; regression within tolerance as before |
 | Tests removed with Linen | `tests/migration/*` (Linen vs Equinox comparisons: their job is done, the goldens keep the guarantee); `test_pbc_consistency.py` (finding 7, resolved by declared periods; both cases are in `test_composition.py`); `test_logwavefunction_default_transform` (a Linen frozen-module bug) |
 | `test_minsr_trains_end_to_end` | now `make_ho_model(1, seed=1)`. Checked: from the parameters Linen drew, the current code reaches E = 0.50009; Equinox seeds 1-3 reach 0.5000; seed 0 sticks at E ~ 7.1. Start-point sensitivity of the test, not a regression |
-| Examples, notebooks, explainers, README | still on the Linen API: rewritten in the docs phase |
+| README, CONTRIBUTING, explainers, examples | on the 0.1 API. Examples run and are checked against exact values (double well against grid diagonalisation: -2.1992 ± 0.0001 vs -2.1992). Code in wavefunctions.md, bsplines.md and migration-0.1.md runs in `tests/api/test_docs_snippets.py` |
+| `qv.trainable`, `qv.with_params` | new: model ↔ trained parameters (`result.final_params`), needed by the migration guide |
+| driver warning when model and sampler boxes differ | new (periodic-systems.md promised all three ansatz/sampler mismatches were caught) |
+| `bench_epoch.py` | on the new API. Linen (bd89bdb) vs Equinox, 7 interleaved runs each: medians 96 vs 101 ms/epoch, run-to-run noise ~20%: no measurable difference. Baseline (44 ms, 2026-09-10) not re-recorded: this machine is loaded |
+| Notebooks | still on the Linen API: next |
 
 API changes for users (to go into the 0.1 migration guide):
 - Parameters are set where the component is built: `GaussianEnvelope(alpha=0.3)` (was `init=0.3`),
