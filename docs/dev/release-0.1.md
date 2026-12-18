@@ -38,3 +38,26 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
   conditions, PBC lattice), 318 quantities. Sensitive to a 1e-9 relative change of the parameters.
 - After fixes 2–4 and 13, all 318 quantities are bit-identical to the golden files generated before the fixes, and
   the full suite passes under `raise` (145 tests).
+
+## Test triage (step 4)
+
+145 tests, 4 min 14 s on CPU. About half check against an independent reference (an exact state, an analytic
+derivative, two methods that must agree, a symmetry, a synthetic chain with a known answer). None is a pure tautology.
+Proposed action per group:
+
+| Group | Files | Reference | Action |
+|---|---|---|---|
+| Exact maths and physics | `bspline_jastrow` (derivatives vs AD at 1e-12, end constraints), `folx_kinetic` (folx = AD = full Hessian; mass-imbalanced HO E_loc exact), `pbc` (periodicity, permutation invariance, minimum image, Sutherland exact state), `fermions` (antisymmetry), `evaluate` (exact HO), `sr_stack` (centred S = Cov(O) + ε), `tdvp` (zero residual at an eigenstate), `chunking`, `clip_local_energy`, `minsr` (minSR = SR at P > M) | independent | **Keep.** Move to `tests/physics/` and `tests/numerics/`. |
+| Statistics with known answers | `diagnostics` (AR(1) τ, R̂), `estimators` (HO density, S(k), OBDM), `proposals` (moments of N(0, 1/2)), `strategies` (Welch) | independent, statistical | **Keep.** Fixed seeds already; check the tolerances one by one (e.g. block error `rel=0.5`). |
+| Training converges | `train_smoke_ho` (E → 0.5 ± 0.15), `pbc::free_particle_on_ring`, `minsr::trains_end_to_end` (82 s, a third of the suite), `sr_stack::golden_cs_*` | loose | **Keep, mark `slow`** so the dev loop skips them. `golden_cs_*` are not golden files: rename. |
+| Bit-identical traces | `golden_trace` | itself | **Rewrite** before the migration: initial parameters come from the seed through Linen's `init`, so the traces cannot survive Equinox. Store the initial parameters by name, as in `tests/regression`. |
+| API and bookkeeping | `metrics_history`, `param_retrieval`, `qgt_step`, `opt_diagnostics`, `dashboard`, config-default checks in several files | API | **Keep until the API changes, then rewrite with it.** Names like "Step 7" and "Part C" refer to an old refactor plan: rename to what they check. |
+| Performance guard | `no_retrace` (update compiles once) | — | **Keep.** It matters more after the migration, where the static/dynamic split changes. |
+
+Missing tests (more important than the pruning):
+- Checkpoint round trip (`core/serialization.load_checkpoint`, `vmc/run_io.load_run`): no test. Needed before writing
+  the converter.
+- float64 path of every Laplacian method (finding 1 was not caught).
+- Batch of one through `local_energy` (finding 5).
+- The PBC consistency check, once it raises (finding 7): a periodic envelope must pass, a Gaussian on a ring must fail.
+- Sampling a multi-particle, periodic |ψ|² (proposals are only checked on a 1D Gaussian).
