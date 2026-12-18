@@ -7,9 +7,13 @@ Each class here has the same maths as its Linen namesake in ``qvarnet.ansatz``, 
 from qvarnet.ansatz._eqx.analytic import CalogeroSutherlandAnalyticModel
 from qvarnet.ansatz._eqx.envelopes import GaussianEnvelope, PolynomialEnvelope
 from qvarnet.ansatz._eqx.jastrow import BSplineJastrow, LogJastrow, OrderedLinear1DJastrow
+from qvarnet.ansatz._eqx.networks import MLP, DeepSet, Dense
 
 __all__ = [
     "BSplineJastrow",
+    "DeepSet",
+    "Dense",
+    "MLP",
     "CalogeroSutherlandAnalyticModel",
     "GaussianEnvelope",
     "LogJastrow",
