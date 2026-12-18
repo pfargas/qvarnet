@@ -1,14 +1,12 @@
-"""Minimal example: define your own ansatz and use it.
+"""Minimal example: define your own ansatz piece, train it, reload it.
 
-Adding a new ansatz to qvarnet takes two steps:
-  1. Subclass ``flax.linen.Module``
-  2. Implement ``__call__(x) -> (batch, 1)``, returning **log|psi(x)|**
+A piece of an ansatz is a ``qv.Component``:
+  1. declare its fields: ``qv.param`` (trained), ``qv.const`` (fixed arrays), ``qv.static`` (configuration);
+  2. declare its ``period`` (``None`` if not periodic);
+  3. implement ``__call__(x)``, x: (..., dof) -> log|ψ| as (..., 1) or (...,).
 
-That is the whole contract. There is nothing to register and no name to invent --
-you construct the object and pass it to ``train()``, exactly as you pass an optax
-optimizer. (Earlier versions needed a ``@register_model`` decorator and a
-``from_config`` classmethod so a registry could rebuild the model from a string;
-both are gone.)
+Nothing is registered: build the object and pass it to ``train()``, as you pass an optax optimizer.
+More in docs/explainers/wavefunctions.md.
 
 Run it:
 
@@ -17,60 +15,48 @@ Run it:
 
 import tempfile
 
-import flax.linen as nn
+import jax
 import jax.numpy as jnp
 import optax
 
-from qvarnet import SamplingConfig, TrainingConfig, train
-from qvarnet.core.coords import LabCoords
-from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
-from qvarnet.vmc.run_io import load_run
+import qvarnet as qv
+
+jax.config.update("jax_numpy_rank_promotion", "raise")
 
 
-class GaussianAnsatz(nn.Module):
-    """Log-Gaussian ansatz: log|psi(x)| = -alpha * sum_i x_i^2.
+class GaussianAnsatz(qv.Component):
+    """log|ψ(x)| = -|α| Σ_i x_i². The 1-D harmonic oscillator (ω = 1) ground state has α = 0.5."""
 
-    One learnable parameter alpha (initialised to 1). The exact ground state of a
-    1-D harmonic oscillator (omega=1) has alpha = 0.5, so VMC should converge there.
-    """
+    alpha: jax.Array = qv.param(default=1.0)
+    period = None  # a trap: not periodic
 
-    @nn.compact
     def __call__(self, x):
-        # x: (batch, dof)  ->  (batch, 1), the log-amplitude
-        alpha = self.param("alpha", nn.initializers.ones, (1,))
-        return -jnp.abs(alpha) * jnp.sum(x**2, axis=-1, keepdims=True)
+        return -jnp.abs(self.alpha) * jnp.sum(x**2, axis=-1, keepdims=True)
 
 
 if __name__ == "__main__":
-    model = GaussianAnsatz()
+    model = qv.LogWavefunction((GaussianAnsatz(),))
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        result = train(
+        result = qv.train(
             shape=(256, 1),
             model=model,
             optimizer=optax.adam(1e-2),
-            hamiltonian=HarmonicOscillatorHamiltonian(omega=1.0),
-            training_config=TrainingConfig(
-                n_epochs=300,
-                checkpoint_path=tmpdir,
-                save_checkpoints=True,
-                rng_seed=0,
-            ),
-            sampler_params=SamplingConfig(
+            hamiltonian=qv.HarmonicOscillatorHamiltonian(omega=1.0),
+            training_config=qv.TrainingConfig(n_epochs=300, checkpoint_path=tmpdir, rng_seed=0),
+            sampler_params=qv.SamplingConfig(
                 step_size=0.5,
                 chain_length=100,
                 thermalization_steps=10,
                 thinning_factor=5,
             ),
-            coord_mode=LabCoords(),
-            model_name="gaussian-ansatz",  # provenance label only
+            model_name="gaussian-ansatz",  # provenance label, written to run_config.json
             model_args={},
         )
 
         best = result.best(n=1)[0]
         print(f"Best energy: {float(best.energy):.6f}  (exact: 0.5)")
 
-        # Reloading needs the ansatz object: construct the same one you trained.
-        run = load_run(tmpdir, GaussianAnsatz())
-        alpha_val = float(run.params["params"]["alpha"].squeeze())
-        print(f"Loaded alpha = {alpha_val:.4f}  (exact: 0.5000)")
+        # Reloading needs the ansatz object: build the same one you trained. The parameters are read by name.
+        run = qv.load_run(tmpdir, qv.LogWavefunction((GaussianAnsatz(),)))
+        print(f"Loaded alpha = {float(run.params.terms[0].alpha):.4f}  (exact: 0.5000)")

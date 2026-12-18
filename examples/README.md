@@ -6,10 +6,10 @@ instance**. Nothing is registered, and no library file is edited.
 
 | file | shows |
 |---|---|
-| [`custom_hamiltonian.py`](custom_hamiltonian.py) | a new Hamiltonian: subclass `ContinuousHamiltonian`, implement `potential_energy` |
-| [`custom_model.py`](custom_model.py) | a new ansatz: subclass `nn.Module`, return log\|ψ\| — plus reloading a run |
+| [`custom_hamiltonian.py`](custom_hamiltonian.py) | a new Hamiltonian: subclass `qv.ContinuousHamiltonian`, implement `potential_energy`; checked against exact diagonalisation |
+| [`custom_model.py`](custom_model.py) | a new ansatz piece: subclass `qv.Component`, label its fields, return log\|ψ\| — plus reloading a run |
 | [`custom_sampler.py`](custom_sampler.py) | a new sampler: subclass `Metropolis`, override `constrain` (4 lines for 1-D hard rods) |
-| [`harmonic_oscillator_deepset.py`](harmonic_oscillator_deepset.py) | a fuller run with a permutation-invariant DeepSet ansatz |
+| [`harmonic_oscillator_deepset.py`](harmonic_oscillator_deepset.py) | N = 10 bosons with a DeepSet (`Pipe(PerParticle(N), DeepSet(...))`): energy and density against the exact ones |
 
 Each runs standalone:
 

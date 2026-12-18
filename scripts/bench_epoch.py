@@ -38,20 +38,12 @@ def _bench() -> dict:
     import jax
     import optax
 
-    from qvarnet import train
-    from qvarnet.physics.boundaries import NoBoundary
+    from qvarnet import TrainingConfig, train
+    from qvarnet.ansatz import MLP, GaussianEnvelope, LogWavefunction
     from qvarnet.core.coords import LabCoords
-    from qvarnet import TrainingConfig
     from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
-    from qvarnet.ansatz.compose import LogWavefunction
-    from qvarnet.ansatz.envelopes import GaussianEnvelope
-    from qvarnet.ansatz.mlp import MLP
 
-    model = LogWavefunction(
-        network=MLP(hidden=[64, 64], output_dim=1),
-        transform=NoBoundary(),
-        envelope=GaussianEnvelope(),
-    )
+    model = LogWavefunction((MLP(4, [64, 64], 1, key=jax.random.PRNGKey(0)), GaussianEnvelope()))
     with tempfile.TemporaryDirectory() as tmpdir:
         t0 = time.perf_counter()
         result = train(

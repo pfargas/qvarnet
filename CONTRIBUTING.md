@@ -22,7 +22,14 @@ If something genuinely cannot be done from outside, that is a bug in the seam �
 an issue for the seam rather than a patch that special-cases your use.
 
 Anything jit-static (samplers, proposals, configs) must be a **frozen dataclass**, so
-it is hashable and JAX can treat it as a compile-time constant.
+it is hashable and JAX can treat it as a compile-time constant. Model pieces are
+`qv.Component`s with every field labelled `param` / `const` / `static`
+([wavefunctions.md](docs/explainers/wavefunctions.md)); Hamiltonians subclass
+`qv.ContinuousHamiltonian` (an Equinox module: non-numeric fields are `eqx.field(static=True)`).
+
+**No implicit rank promotion.** The test suite runs with `jax_numpy_rank_promotion="raise"`:
+broadcasting `(N,)` against `(B, N)` must be written `x[None, :]`. New scripts start with
+`jax.config.update("jax_numpy_rank_promotion", "raise")`.
 
 ## The layering
 
@@ -68,15 +75,19 @@ This is numerical code, so a refactor that changes results is a bug even if ever
 other test passes.
 
 ```bash
-uv run pytest tests/test_golden_trace.py    # bit-identical energy traces
-uv run pytest tests/test_no_retrace.py      # the epoch update compiles once
-uv run python scripts/bench_epoch.py        # wall-time per epoch vs baseline
+uv run pytest tests/training/test_golden_trace.py  # bit-identical energy traces
+uv run pytest tests/regression                     # fixed-parameter numbers of real use cases
+uv run pytest tests/api/test_no_retrace.py         # the epoch update compiles once
+uv run python scripts/bench_epoch.py               # wall-time per epoch vs baseline
 ```
 
 `test_golden_trace.py` pins fixed-seed traces exactly, across the plain sampler, a
-constrained sampler and the block-adaptive warmup. If your change moves a trace,
-either it should not have — or it is a deliberate fix, in which case regenerate with
-`--update` **and say why in the commit message**.
+constrained sampler and the block-adaptive warmup. `tests/regression` computes, at
+fixed float64 parameters and samples, log ψ, ∇ log ψ, E_loc with every Laplacian, the
+energy gradient, SR, minSR and an imaginary-time step for six real use cases, and
+compares them by parameter name with stored values (recorded before 0.1). If your change
+moves either, it should not have — or it is a deliberate fix, in which case regenerate
+(`--update`, see each file) **and say why in the commit message**.
 
 Preserve RNG consumption order when touching the sampler:
 `split(key, n_chains)` → per-chain `split(key, n_steps)` → in-kernel `split(key)`.
@@ -88,5 +99,5 @@ uv sync
 uv run pytest -q
 uv run python scripts/check_layers.py
 uv run python scripts/check_docs.py
-uv run ruff check src tests examples && uv run ruff format --check src
+uv run ruff check src tests examples && uv run ruff format --check src tests
 ```

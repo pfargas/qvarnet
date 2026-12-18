@@ -33,11 +33,35 @@ The package is layered, and imports only ever point downward::
 ``scripts/check_layers.py`` enforces that.
 """
 
+from qvarnet.ansatz import (
+    MLP,
+    BSplineJastrow,
+    CalogeroSutherlandAnalyticModel,
+    DeepSet,
+    Dense,
+    FermionicMLP,
+    GaussianEnvelope,
+    LogAnalyticWavefunction,
+    LogJastrow,
+    LogWavefunction,
+    OrderedLinear1DJastrow,
+    PerParticle,
+    Pipe,
+    PolynomialEnvelope,
+    check_shapes,
+)
+from qvarnet.core.component import Component, const, freeze, n_trainable, param, static
 from qvarnet.core.coords import JacobiCoords, LabCoords
 from qvarnet.physics.boundaries import (
     BoundaryHamiltonian,
     NoBoundary,
     PeriodicBoundary,
+)
+from qvarnet.physics.hamiltonian.continuous import (
+    CalogeroSutherlandHamiltonian,
+    CalogeroSutherlandSinHamiltonian,
+    ContinuousHamiltonian,
+    HarmonicOscillatorHamiltonian,
 )
 
 # After .physics.boundaries: .periodic subclasses BoundaryHamiltonian, and importing
@@ -51,9 +75,11 @@ from qvarnet.recipes import adam_train, sr_train
 from qvarnet.sampling import Metropolis, OrderedMetropolis, Sampler
 from qvarnet.sampling.config import SamplingConfig
 from qvarnet.vmc.config import ChainInitAndWarmupConfig, CuspConfig, TrainingConfig
+from qvarnet.vmc.convert import convert_checkpoint
 from qvarnet.vmc.driver import VMC, train
 from qvarnet.vmc.evaluate import EvalResult, evaluate, evaluate_result
 from qvarnet.vmc.result import TrainResult
+from qvarnet.vmc.run_io import load_run
 
 __all__ = [
     # driver
@@ -74,13 +100,44 @@ __all__ = [
     "Metropolis",
     "OrderedMetropolis",
     # physics
+    "ContinuousHamiltonian",
+    "HarmonicOscillatorHamiltonian",
+    "CalogeroSutherlandHamiltonian",
+    "CalogeroSutherlandSinHamiltonian",
     "LatticeBoseHamiltonian",
     "PenetrableSphereHamiltonian",
     "NoBoundary",
     "PeriodicBoundary",
     "BoundaryHamiltonian",
     "Particles",
-    # ansatz building blocks
+    # building your own pieces
+    "Component",
+    "param",
+    "const",
+    "static",
+    "freeze",
+    "n_trainable",
+    # ansatz: composition
+    "LogWavefunction",
+    "Pipe",
+    "PerParticle",
+    "check_shapes",
+    # ansatz: networks
+    "Dense",
+    "MLP",
+    "DeepSet",
+    "FermionicMLP",
+    # ansatz: envelopes, Jastrows, exact states
+    "GaussianEnvelope",
+    "PolynomialEnvelope",
+    "LogJastrow",
+    "BSplineJastrow",
+    "OrderedLinear1DJastrow",
+    "LogAnalyticWavefunction",
+    "CalogeroSutherlandAnalyticModel",
+    # checkpoints
+    "load_run",
+    "convert_checkpoint",
     # evaluation
     "evaluate",
     "evaluate_result",

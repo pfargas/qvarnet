@@ -25,17 +25,15 @@ Run it:
 import tempfile
 from dataclasses import dataclass
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 import optax
 
-from qvarnet import SamplingConfig, TrainingConfig, train
-from qvarnet.ansatz.compose import LogWavefunction
-from qvarnet.ansatz.envelopes import GaussianEnvelope
-from qvarnet.ansatz.mlp import MLP
-from qvarnet.physics.boundaries import NoBoundary
-from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
+import qvarnet as qv
 from qvarnet.sampling import Metropolis, ParticleSubsetMove
+
+jax.config.update("jax_numpy_rank_promotion", "raise")
 
 
 @dataclass(frozen=True)
@@ -54,22 +52,23 @@ class OrderedSampler(Metropolis):
 if __name__ == "__main__":
     n_particles = 5
 
-    model = LogWavefunction(
-        network=MLP(hidden=[32, 32], output_dim=1),
-        transform=NoBoundary(),
-        envelope=GaussianEnvelope(init=0.5),
+    model = qv.LogWavefunction(
+        (
+            qv.MLP(in_size=n_particles, hidden=[32, 32], key=jax.random.PRNGKey(0)),
+            qv.GaussianEnvelope(alpha=0.5),
+        )
     )
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        result = train(
+        result = qv.train(
             shape=(128, n_particles),
             model=model,
             optimizer=optax.adam(3e-4),
-            hamiltonian=HarmonicOscillatorHamiltonian(omega=1.0),
-            training_config=TrainingConfig(
+            hamiltonian=qv.HarmonicOscillatorHamiltonian(omega=1.0),
+            training_config=qv.TrainingConfig(
                 n_epochs=60, rng_seed=0, checkpoint_path=tmpdir, print_summary=False
             ),
-            sampler_params=SamplingConfig(
+            sampler_params=qv.SamplingConfig(
                 step_size=0.2, chain_length=21, thermalization_steps=20, thinning_factor=1
             ),
             # the whole point: your class, passed like any other object
