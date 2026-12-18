@@ -153,7 +153,7 @@ def _ho_masses():
             "forward_ad",
             "full_hessian",
             "folx",
-        ),  # hutchinson: float32 probes break x64 (docs/dev/release-0.1.md #1)
+        ),  # hutchinson: float32 probes break x64 (won't fix: Hutchinson is float32-only)
         notes="open boundary, MLP + Gaussian envelope, mass-imbalanced species (dof weights)",
     )
 

@@ -1,7 +1,7 @@
 """Shape and dtype contracts of the local energy that no other test exercised.
 
 Known bugs are written as strict xfails: the test states the intended behaviour, and starts failing (XPASS) the moment
-a fix lands, so the marker has to be removed in the same commit. See docs/dev/release-0.1.md for the finding numbers.
+a fix lands, so the marker has to be removed in the same commit.
 """
 
 import jax
@@ -22,7 +22,7 @@ METHODS = [
         marks=pytest.mark.xfail(
             strict=True,
             raises=TypeError,
-            reason="finding 1, won't fix for now: Hutchinson is float32-only by decision",
+            reason="won't fix for now: Hutchinson is float32-only by decision",
         ),
     ),
 ]
