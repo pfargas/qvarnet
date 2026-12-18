@@ -1,4 +1,4 @@
-"""Step 7: the dashboard must build and save a PNG from a real run without error."""
+"""The dashboard must build and save a PNG from a real run without error."""
 
 import optax
 from conftest import make_ho_model

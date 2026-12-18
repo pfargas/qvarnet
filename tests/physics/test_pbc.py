@@ -18,6 +18,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import optax
+import pytest
 from flax import linen as nn
 
 from qvarnet import SamplingConfig, TrainingConfig, train
@@ -181,6 +182,7 @@ def test_pbc_sampler_disabled_leaves_covering_space():
 # ---------- end-to-end: free particle on a ring → E₀ = 0 ----------
 
 
+@pytest.mark.slow
 def test_free_particle_on_ring_converges_to_zero(tmp_path):
     result = train(
         shape=(128, 1),

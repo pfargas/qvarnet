@@ -12,9 +12,14 @@ rewrite:
   rods_ordered      1d-ordered MH + particle-subset proposal + plain warmup
   rods_ordered_warm 1d-ordered MH + block-adaptive warmup (the ordered branch)
 
+The starting parameters are stored by name in ``data/golden_<scenario>_params.npz`` and passed as
+``init_params``, instead of being drawn from ``rng_seed`` by the framework's ``init``. That keeps the traces valid
+across a change of framework (Linen -> Equinox): only ``params_from_named`` has to follow. The stored parameters are
+exactly what Linen's ``model.init(PRNGKey(0), ...)`` drew when the traces were first recorded.
+
 Regenerate ONLY when a trace change is deliberate and understood:
 
-    uv run python tests/test_golden_trace.py --update
+    PYTHONPATH=tests uv run python tests/training/test_golden_trace.py --update
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ import numpy as np
 import optax
 import pytest
 from conftest import make_ho_model
+from regression.cases import named_from_params, params_from_named
 
 from qvarnet import ChainInitAndWarmupConfig, TrainingConfig, train
 from qvarnet.ansatz.compose import LogWavefunction
@@ -36,7 +42,7 @@ from qvarnet.physics.boundaries import NoBoundary
 from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
 from qvarnet.sampling import OrderedMetropolis, ParticleSubsetMove
 
-GOLDEN_DIR = Path(__file__).parent / "data"
+GOLDEN_DIR = Path(__file__).resolve().parents[1] / "data"
 N_EPOCHS = 40
 TRACKED = ("energy", "std", "error_of_mean", "step_size")
 
@@ -50,12 +56,39 @@ def _rods_model():
     )
 
 
+SHAPES = {"ho_adam": (128, 1), "rods_ordered": (128, 5), "rods_ordered_warm": (128, 5)}
+
+
+def _model(scenario: str):
+    return make_ho_model() if scenario == "ho_adam" else _rods_model()
+
+
+def _params_path(scenario: str) -> Path:
+    return GOLDEN_DIR / f"golden_{scenario}_params.npz"
+
+
+def initial_params(scenario: str):
+    """The run's starting parameters, read by name (framework-independent)."""
+    z = np.load(_params_path(scenario))
+    return params_from_named({k: z[k] for k in z.files})
+
+
+def _record_initial_params(scenario: str):
+    """One-off: store what Linen's init draws from rng_seed=0, as the driver did before init_params was passed."""
+    import jax
+    import jax.numpy as jnp
+
+    params = _model(scenario).init(jax.random.PRNGKey(0), jnp.ones(SHAPES[scenario]))
+    np.savez(_params_path(scenario), **named_from_params(params))
+
+
 def _run(scenario: str, tmpdir: str):
-    """One fixed-seed training run. Must stay byte-stable across the restructure."""
+    """One fixed-seed training run from stored initial parameters. Must stay byte-stable."""
     if scenario == "ho_adam":
         return train(
-            shape=(128, 1),
-            model=make_ho_model(),
+            shape=SHAPES[scenario],
+            model=_model(scenario),
+            init_params=initial_params(scenario),
             optimizer=optax.adam(1e-2),
             hamiltonian=HarmonicOscillatorHamiltonian(omega=1.0),
             training_config=TrainingConfig(
@@ -82,8 +115,9 @@ def _run(scenario: str, tmpdir: str):
 
     if scenario in ("rods_ordered", "rods_ordered_warm"):
         return train(
-            shape=(128, 5),
-            model=_rods_model(),
+            shape=SHAPES[scenario],
+            model=_model(scenario),
+            init_params=initial_params(scenario),
             # lr 3e-4, not the notebook's 3e-3: at 3e-3 this ansatz runs away to
             # E ~ -29 within 40 epochs (jastrow=None has no impenetrability node,
             # so the wedge-restricted energy has no lower bound). A golden trace
@@ -158,8 +192,8 @@ def test_trace_is_bit_identical(scenario):
             f"{want.ravel()[first]!r} -> {got.ravel()[first]!r}\n"
             f"  max |delta| = {np.max(np.abs(got - want)):.3e}\n"
             f"  A refactor must not change the numerics. If this change IS "
-            f"intended, regenerate with `uv run python tests/test_golden_trace.py "
-            f"--update` and say why in the commit."
+            f"intended, regenerate with `PYTHONPATH=tests uv run python "
+            f"tests/training/test_golden_trace.py --update` and say why in the commit."
         )
 
 
@@ -200,6 +234,8 @@ if __name__ == "__main__":
 
     GOLDEN_DIR.mkdir(parents=True, exist_ok=True)
     for scenario in SCENARIOS:
+        if not _params_path(scenario).is_file():  # never overwritten: the starting point is part of the golden
+            _record_initial_params(scenario)
         trace = trace_of(scenario)
         path = GOLDEN_DIR / f"golden_{scenario}.npz"
         np.savez(path, **trace)

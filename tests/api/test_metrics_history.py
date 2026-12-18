@@ -1,4 +1,4 @@
-"""Part C guards: MetricsHistory exposes per-chain energies, holds no params, and
+"""MetricsHistory exposes per-chain energies, holds no params, and
 keeps the documented ``[s.energy for s in result.history]`` access working."""
 
 import numpy as np

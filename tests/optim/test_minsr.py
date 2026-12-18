@@ -58,6 +58,7 @@ def test_minsr_matches_full_sr_same_reg():
     assert diff / scale < 2e-2, f"minSR vs full-SR (same reg) relative diff {diff / scale:.2e}"
 
 
+@pytest.mark.slow
 def test_minsr_trains_end_to_end(tmp_path):
     result = train(
         shape=(64, 1),

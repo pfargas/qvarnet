@@ -50,7 +50,7 @@ def compute(case, named_params):
 
 def _compute(case, named_params):
     assert case.samples.dtype == np.float64, case.samples.dtype
-    params = C.params_from_named(case, named_params)
+    params = C.params_from_named(named_params)
     apply = case.model.apply
     xs = jnp.asarray(case.samples)
     B, dof = xs.shape

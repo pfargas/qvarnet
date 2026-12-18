@@ -1,4 +1,4 @@
-"""Step 4 guards. The estimators are validated against synthetic AR(1) chains with known
+"""Convergence diagnostics. The estimators are validated against synthetic AR(1) chains with known
 integrated autocorrelation time τ = (1+φ)/(1-φ), plus pass/fail behaviour on drift, then the
 three-referee verdict on a real HO run."""
 
@@ -105,6 +105,7 @@ def test_stopper_does_not_stop_on_drift():
 # ---------- the verdict on a real HO run ----------
 
 
+@pytest.mark.slow
 def test_verdict_and_vscore_on_ho(tmp_path):
     # Envelope required for a normalizable |psi|^2 (a bare tanh-MLP has flat tails,
     # so walkers random-walk outward and the energy never settles at E0).

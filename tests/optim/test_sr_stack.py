@@ -3,6 +3,7 @@ recipes). Pins the 2026-07 numerical fixes so config refactors stay safe."""
 
 import jax.numpy as jnp
 import numpy as np
+import pytest
 
 from qvarnet import train
 from qvarnet.ansatz.compose import LogWavefunction
@@ -121,7 +122,8 @@ def _quiet(kw):
     return kw
 
 
-def test_golden_cs_adam(tmp_path):
+@pytest.mark.slow
+def test_cs_adam_runs_finite_at_sane_scale(tmp_path):
     """adam_train runs finite on a tiny CS system and lands at a sane energy scale."""
     kw = _quiet(
         adam_train(n_epochs=60, learning_rate=1e-2, checkpoint_path=str(tmp_path), warmup_steps=100)
@@ -134,7 +136,8 @@ def test_golden_cs_adam(tmp_path):
     assert result.final_step_size > 0
 
 
-def test_golden_cs_adam_then_sr(tmp_path):
+@pytest.mark.slow
+def test_cs_adam_then_sr_handover(tmp_path):
     """The intended workflow: Adam explore → SR finetune via prev_result.
 
     Checks the full carry-over (params, walkers, adapted step size), that the SR run

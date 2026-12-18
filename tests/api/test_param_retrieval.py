@@ -1,4 +1,4 @@
-"""Step 8 (parameter retrieval) guards:
+"""Parameter retrieval (final, best, best-k):
 
 - ``train()`` exposes the final-epoch params and the k-best params on the result;
 - the snapshot selection metric is customizable (string shortcut or callable, lower = better);

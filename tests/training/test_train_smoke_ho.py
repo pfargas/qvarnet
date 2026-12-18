@@ -4,12 +4,14 @@ discrete-VMC exact testbed.)"""
 
 import numpy as np
 import optax
+import pytest
 from conftest import make_ho_model
 
 from qvarnet import TrainingConfig, train
 from qvarnet.physics.hamiltonian.continuous import HarmonicOscillatorHamiltonian
 
 
+@pytest.mark.slow
 def test_single_particle_ho_converges_to_half(tmp_path):
     result = train(
         shape=(128, 1),

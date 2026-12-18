@@ -228,7 +228,7 @@ def init_named(case, seed=0):
     return out
 
 
-def params_from_named(case, named):
+def params_from_named(named):
     """Named arrays -> the parameter object the model's apply takes. The only framework-specific function here."""
     tree = {}
     for name, v in named.items():

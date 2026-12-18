@@ -1,4 +1,4 @@
-"""Part A guard: SR-as-preconditioner must advance state.step and honour optax
+"""SR-as-preconditioner must advance state.step and honour optax
 LR schedules on the QGT path (regression for the §0 bug where the QGT branch did
 state.replace(params=...) and never incremented step / ignored schedules)."""
 

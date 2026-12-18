@@ -1,4 +1,4 @@
-"""Step 9 (t-VMC core) guards, real-output models:
+"""TDVP core (imaginary time), real-output models:
 
 - the McLachlan residual r² = Var(E_loc) − Fᵀ S⁻¹ F is ≈ 0 at the exact HO ground state
   (zero variance) and > 0 for a generic untrained model;

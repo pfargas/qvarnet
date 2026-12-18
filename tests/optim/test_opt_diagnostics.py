@@ -1,4 +1,4 @@
-"""Step 4 follow-up: optimization diagnostics (grad norms/SNR, θ-step, QGT spectrum)."""
+"""Optimization diagnostics (grad norms/SNR, θ-step, QGT spectrum)."""
 
 import jax
 import jax.numpy as jnp
