@@ -48,7 +48,8 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | `core/component.py`: `Component`, `param`/`const`/`static`, `freeze`, `partition` | done, `tests/core` |
 | `core/named.py`: pytree <-> `{dotted.name: array}`, refuses missing/extra/reshaped names | done, `tests/core` |
 | Leaf components (envelopes, LogJastrow, OrderedLinear1DJastrow, BSplineJastrow, Calogero exact state) | done in `ansatz/_eqx/`; bit-identical to Linen in float32 and float64 (value, d/dx, parameter gradient, closed-form derivatives), `tests/migration` |
-| Networks (CustomDense, MLP, DeepSet, fermion nets, GNN, exponential nets, input layers) | next: needs the key / input-size API decision |
+| Networks: Dense, MLP, DeepSet, FermionicMLP, LogAnalyticWavefunction | done in `ansatz/_eqx/`; bit-identical (`tests/migration/test_networks.py`). Built with `in_size` and `key`; the size comes from the boundary (`feature_dim`, `per_particle_dim`) — decided 2026-12-18 |
+| Unused anywhere (projects, tests): HalfSpinNonInteractingFermion and FermionicMLP2ferms (both return ψ, not log ψ), the three LogExponentialMLP* models, SubtractCM, AppendPairwiseDiffs, BoundaryModel. MessagePassingGNN: only `hard-rods/scripts/gnn_poc.py` | waiting for a decision: port or drop in 0.1 |
 | LogWavefunction, Hamiltonians, driver, checkpoint format | after the networks |
 
 API changes for users (to go into the 0.1 migration guide):

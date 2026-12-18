@@ -13,6 +13,7 @@ _RULES = [
     (re.compile(r"^params\."), ""),  # Linen's top-level collection
     (re.compile(r"CustomDense_(\d+)"), r"layers[\1]"),  # MLP layers
     (re.compile(r"(^|\.)lambda$"), r"\1lam"),  # LogJastrow exponent: `lambda` is a keyword
+    (re.compile(r"(^|\.)hidden_(\d+)(?=\.)"), r"\1hidden[\2]"),  # FermionicMLP hidden layers
 ]
 
 

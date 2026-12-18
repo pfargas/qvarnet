@@ -4,8 +4,9 @@ Each class here has the same maths as its Linen namesake in ``qvarnet.ansatz``, 
 ``tests/migration``. When the migration is complete these replace the Linen classes and this package goes away.
 """
 
-from qvarnet.ansatz._eqx.analytic import CalogeroSutherlandAnalyticModel
+from qvarnet.ansatz._eqx.analytic import CalogeroSutherlandAnalyticModel, LogAnalyticWavefunction
 from qvarnet.ansatz._eqx.envelopes import GaussianEnvelope, PolynomialEnvelope
+from qvarnet.ansatz._eqx.fermions import FermionicMLP
 from qvarnet.ansatz._eqx.jastrow import BSplineJastrow, LogJastrow, OrderedLinear1DJastrow
 from qvarnet.ansatz._eqx.networks import MLP, DeepSet, Dense
 
@@ -13,6 +14,8 @@ __all__ = [
     "BSplineJastrow",
     "DeepSet",
     "Dense",
+    "FermionicMLP",
+    "LogAnalyticWavefunction",
     "MLP",
     "CalogeroSutherlandAnalyticModel",
     "GaussianEnvelope",

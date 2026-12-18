@@ -9,8 +9,10 @@ from flax import linen as nn
 from qvarnet.ansatz import _eqx as E
 from qvarnet.ansatz._eqx.networks import Dense
 from qvarnet.ansatz.deep_set import DeepSet
+from qvarnet.ansatz.exponential import LogAnalyticWavefunction
 from qvarnet.ansatz.layers import CustomDense
 from qvarnet.ansatz.mlp import MLP
+from qvarnet.ansatz.mlp_fermions import FermionicMLP
 
 K = jax.random.PRNGKey(
     9
@@ -47,6 +49,17 @@ CASES = {
         lambda: E.DeepSet(2, [8], [8], 6, key=K),
         (16, 5, 2),
     ),
+    "fermions_1d": (
+        lambda: FermionicMLP(architecture=[8, 8], n_fermions=3),
+        lambda: E.FermionicMLP(3, [8, 8], key=K),
+        (16, 3),
+    ),
+    "fermions_2d": (
+        lambda: FermionicMLP(architecture=[16], n_fermions=3, n_dim=2),
+        lambda: E.FermionicMLP(3, [16], key=K, n_dim=2),
+        (16, 6),
+    ),
+    "log_analytic": (LogAnalyticWavefunction, E.LogAnalyticWavefunction, (16, 4)),
 }
 
 

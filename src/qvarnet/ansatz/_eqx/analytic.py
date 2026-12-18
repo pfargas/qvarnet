@@ -22,3 +22,12 @@ class CalogeroSutherlandAnalyticModel(Component):
         )  # explicit batch axes
         log_jastrow = self.lam * jnp.sum(mask * jnp.log(diffs), axis=(-1, -2))
         return log_jastrow - 0.5 * jnp.sum(x**2, axis=-1)
+
+
+class LogAnalyticWavefunction(Component):
+    """log ψ = -α Σ x², α trained (default 1). x: (..., dof) -> (...,)."""
+
+    alpha: jax.Array = param(default=1.0)
+
+    def __call__(self, x):
+        return -self.alpha * jnp.sum(x**2, axis=-1)
