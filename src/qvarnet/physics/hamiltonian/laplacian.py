@@ -75,7 +75,7 @@ def laplacian_central_difference(fn, xs, key=None, weights=None, h=1e-4):
     f0 = batch_fn(xs)
 
     def body(acc, i):
-        e_i = jnp.zeros(n).at[i].set(1.0)
+        e_i = jnp.zeros((1, n)).at[0, i].set(1.0)  # (1, dof): explicit batch axis
         d2 = (batch_fn(xs + h * e_i) - 2 * f0 + batch_fn(xs - h * e_i)) / h**2
         return acc + w[i] * d2, None
 

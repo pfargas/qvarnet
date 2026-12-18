@@ -31,8 +31,24 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | 11 | `quasiperiodic-bosons/investigations/common.py::Fixed` | Users freeze components by turning arrays into tuples, because `model_apply` is a static (hashed) jit argument. | design |
 | 12 | `projects/hard-rods/src/hard_rods/qmc.py::HardRodTrapHamiltonian` | `k * (N - k) * (y[..., 1:] - y[..., :-1])` broadcasts `(N-1,)` against `(B, N-1)`: the project cannot run under `raise`. Fixed only in the harness copy; the project is untouched. | user code |
 | 13 | `tests/test_folx_kinetic.py:140` | The test's own analytic model broadcast implicitly. **Fixed**. | test bug |
+| 14 | `core/serialization.py:24`, `vmc/run_io.py:96` | Checkpoint file names disagree. `load_checkpoint` defaults to `vmc_last_state.msgpack`, which nothing writes. `load_run(path, model)` reads `checkpoint.msgpack`, written only with `save_checkpoints=True`; after a default run (only `final_state.msgpack` exists) it **silently returns freshly initialised parameters** (verified). Strict xfails in `tests/api/test_checkpoints.py`. | bug |
+| 15 | `sampling/kernel.py:134`, `sampling/sampler.py:58` | The PBC wrap `x - L floor(x/L)` returns exactly `L` in float32 for `x = -tiny` (seen in a real run). Harmless for a periodic ψ; a histogram over `[0, L)` drops the sample. The same formula is duplicated in two files. | edge case |
+| 16 | `callbacks/builtin.py:36` | `RunOutputCallback` docstring promises `best_<label>_<rank>.msgpack`; it writes only `final_state.msgpack`. | stale doc |
+| 17 | `physics/hamiltonian/laplacian.py:63` | `central_difference` with `h = 1e-4` in float32: rounding error ~ ε/h² ~ 10. Measured on the HO model: max error of E_loc = 101 for |E_loc| ~ 1.6. Usable only in float64. Its implicit `(B, dof) + (dof,)` broadcast is **fixed** (bit-identical). | numerics |
+| 18 | initialisation | The same `rng_seed` draws different initial parameters on CPU and on GPU (last-bit differences in the random transforms), so a seed alone does not reproduce a run across devices. `golden_trace` now stores its initial parameters. | reproducibility |
+| 19 | `vmc/setup.py:230`, `vmc/state.py` | A checkpoint holds step, params and optimiser state only. On resume the walkers restart from `init_positions`, the RNG key restarts from `rng_seed` (so the random stream of the start of the run is replayed) and the adapted step size is lost. Resume also happens silently whenever `checkpoint_path/checkpoints/checkpoint.msgpack` exists. | design |
 
-## Status
+## Status (updated after the triage)
+
+- Tests moved to `tests/{physics,optim,statistics,api,training,regression}`; convergence runs are marked `slow`
+  (`uv run pytest -m "not slow"` for the dev loop).
+- `golden_trace` starts from stored, named initial parameters (`tests/data/golden_<scenario>_params.npz`), recorded
+  on CPU; the traces are bit-identical to the original goldens.
+- New tests: float64 for every Laplacian method, batch of one, PBC consistency, CUE pair correlation on a ring
+  (exact g(r); measured noise 0.007, tolerance 0.02), checkpoint round trip and `load_run`. Known bugs are strict
+  xfails with `raises=` pinned, so a fix makes them fail until the marker is removed.
+
+## Status (before the triage)
 
 - `tests/regression`: 6 cases (HO with masses, 2D fermions, hard rods, quasiperiodic with mirror and zero end
   conditions, PBC lattice), 318 quantities. Sensitive to a 1e-9 relative change of the parameters.
