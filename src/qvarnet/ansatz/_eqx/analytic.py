@@ -13,6 +13,7 @@ class CalogeroSutherlandAnalyticModel(Component):
     """
 
     lam: jax.Array = param(default=0.5)
+    period = None
 
     def __call__(self, x):
         n = x.shape[-1]
@@ -28,6 +29,7 @@ class LogAnalyticWavefunction(Component):
     """log ψ = -α Σ x², α trained (default 1). x: (..., dof) -> (...,)."""
 
     alpha: jax.Array = param(default=1.0)
+    period = None
 
     def __call__(self, x):
         return -self.alpha * jnp.sum(x**2, axis=-1)

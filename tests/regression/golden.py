@@ -49,9 +49,18 @@ def compute(case, named_params):
 
 
 def _compute(case, named_params):
+    return quantities(
+        case, case.model.apply, C.params_from_named(named_params), C.named_from_params
+    )
+
+
+def quantities(case, apply, params, names_of):
+    """Every regression quantity of ``case`` for the model ``apply(params, x)``.
+
+    ``names_of(tree)`` turns a tree with the structure of ``params`` into ``{golden name: array}``; it is what lets
+    a model in another framework (other parameter names) be compared with the same golden file.
+    """
     assert case.samples.dtype == np.float64, case.samples.dtype
-    params = C.params_from_named(named_params)
-    apply = case.model.apply
     xs = jnp.asarray(case.samples)
     B, dof = xs.shape
     out = {}
@@ -66,7 +75,7 @@ def _compute(case, named_params):
         out[f"eloc/{m}"] = e
 
     def put(prefix, tree):
-        for name, v in C.named_from_params(tree).items():
+        for name, v in names_of(tree).items():
             out[f"{prefix}/{name}"] = v
 
     put("O", jax.vmap(jax.grad(single), (None, 0))(params, xs))

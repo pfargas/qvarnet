@@ -5,6 +5,8 @@ Each class here has the same maths as its Linen namesake in ``qvarnet.ansatz``, 
 """
 
 from qvarnet.ansatz._eqx.analytic import CalogeroSutherlandAnalyticModel, LogAnalyticWavefunction
+from qvarnet.ansatz._eqx.bridge import EqxApply
+from qvarnet.ansatz._eqx.compose import LogWavefunction, PerParticle, Pipe, check_shapes
 from qvarnet.ansatz._eqx.envelopes import GaussianEnvelope, PolynomialEnvelope
 from qvarnet.ansatz._eqx.fermions import FermionicMLP
 from qvarnet.ansatz._eqx.jastrow import BSplineJastrow, LogJastrow, OrderedLinear1DJastrow
@@ -14,6 +16,11 @@ __all__ = [
     "BSplineJastrow",
     "DeepSet",
     "Dense",
+    "EqxApply",
+    "LogWavefunction",
+    "PerParticle",
+    "Pipe",
+    "check_shapes",
     "FermionicMLP",
     "LogAnalyticWavefunction",
     "MLP",

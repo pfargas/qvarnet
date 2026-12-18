@@ -25,6 +25,7 @@ class Dense(Component):
     kernel: jax.Array = param()  # (in_size, out_size)
     bias: jax.Array = param()  # (out_size,)
     beta: float = static(default=1.0)
+    period = None  # on raw coordinates; use Pipe(PeriodicBoundary(L), ...) for a periodic network
 
     def __init__(self, in_size, out_size, *, key, beta=1.0, kernel_init=lecun_normal):
         self.kernel = kernel_init(key, (in_size, out_size))
@@ -50,6 +51,7 @@ class MLP(Component):
     layers: tuple
     activation: Callable = static(default=jnp.tanh)
     has_output_activation: bool = static(default=False)
+    period = None
 
     def __init__(
         self,
@@ -92,6 +94,7 @@ class DeepSet(Component):
 
     phi: MLP
     F: MLP
+    period = None
 
     def __init__(
         self,

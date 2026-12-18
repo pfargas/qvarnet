@@ -28,6 +28,10 @@ from qvarnet.physics.hamiltonian.continuous import ContinuousHamiltonian
 class NoBoundary:
     """Free space — no wrapping, no minimum image."""
 
+    # Map protocol (ansatz composition): the identity changes no periodicity, so it is transparent.
+    transparent = True
+    period = None
+
     def encode(self, x: jnp.ndarray) -> jnp.ndarray:
         return x
 
@@ -62,6 +66,13 @@ class PeriodicBoundary:
     """
 
     L: float
+
+    @property
+    def period(self) -> float:
+        """Map protocol (ansatz composition): anything computed from the encoding is L-periodic."""
+        return self.L
+
+    transparent = False
 
     def encode(self, x: jnp.ndarray) -> jnp.ndarray:
         # Interleave sin/cos **per coordinate** so a downstream per-particle reshape

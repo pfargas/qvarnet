@@ -23,6 +23,10 @@ class LogJastrow(Component):
     lam: jax.Array = param(default=1.0)
     L: float | None = static(default=None)
 
+    @property
+    def period(self):
+        return self.L
+
     def __call__(self, x):
         dx = x[..., :, None] - x[..., None, :]
         r = jnp.abs(dx) if self.L is None else jnp.abs(jnp.sin(jnp.pi * dx / self.L))
@@ -37,6 +41,7 @@ class OrderedLinear1DJastrow(Component):
     n_particles: int = static()
     a_rod: float = static(default=1.0)
     barrier: float = static(default=1e4)
+    period = None
 
     def __call__(self, x):
         xi = x[..., :, None]
@@ -75,6 +80,10 @@ class BSplineJastrow(Component):
         self.n_particles, self.r_cut, self.n_knots = n_particles, r_cut, n_knots
         self.cusp, self.L, self.mirror_end = cusp, L, mirror_end
         self.coeffs = jnp.zeros(n_knots - 1 + mirror_end) if coeffs is None else coeffs
+
+    @property
+    def period(self):
+        return self.L  # minimum-image distances with r_cut <= L/2: exactly L-periodic
 
     def __check_init__(self):
         if self.L is not None and self.r_cut > self.L / 2:

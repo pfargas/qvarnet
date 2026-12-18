@@ -22,6 +22,7 @@ class FermionicMLP(Component):
     n_fermions: int = static()
     n_dim: int = static(default=1)
     activation: Callable = static(default=jnp.tanh)
+    period = None
 
     def __init__(
         self, n_fermions, hidden, *, key, n_dim=1, activation=jnp.tanh, kernel_init=lecun_normal
