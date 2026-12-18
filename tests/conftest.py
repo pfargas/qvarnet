@@ -5,6 +5,8 @@ import os
 
 os.environ.setdefault("JAX_PLATFORMS", "cpu")
 os.environ.setdefault("XLA_FLAGS", "--xla_force_host_platform_device_count=1")
+# Implicit rank promotion is forbidden in qvarnet (docs/dev/release-0.1.md). Set once, for the whole suite.
+os.environ["JAX_NUMPY_RANK_PROMOTION"] = "raise"
 
 from flax import linen as nn  # noqa: E402
 

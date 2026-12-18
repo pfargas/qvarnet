@@ -5,8 +5,6 @@ import pytest
 
 from qvarnet.ansatz import BSplineJastrow
 
-jax.config.update("jax_numpy_rank_promotion", "raise")
-
 
 def _u(model, params, r):
     """Single-pair u(r) via a 2-particle configuration."""

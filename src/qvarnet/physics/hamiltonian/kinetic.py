@@ -100,7 +100,13 @@ def _kinetic_folx(log_psi, samples, sparsity_threshold, dof_weights, extra=None)
         fn = lambda y: log_psi(y * scale)  # noqa: E731  g(y) = f(√w ⊙ y)
         xs = samples / scale[None, :]  # y = x / √w
 
-    fwd = forward_laplacian(fn, sparsity_threshold=sparsity_threshold)
+    fwd_folx = forward_laplacian(fn, sparsity_threshold=sparsity_threshold)
+
+    def fwd(x):
+        # folx broadcasts implicitly inside its own JVP rules, so it cannot run under
+        # rank_promotion="raise". The model code traced here is also checked on the AD path.
+        with jax.numpy_rank_promotion("allow"):
+            return fwd_folx(x)
 
     def kinetic_single(x):
         r = fwd(x)

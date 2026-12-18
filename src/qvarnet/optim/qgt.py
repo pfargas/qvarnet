@@ -151,7 +151,7 @@ def compute_qgt(params, batch, model_apply, regularization: float = 1e-2):
     # subtracts two large nearly-equal matrices (catastrophic cancellation in float32
     # when the O_k have large means, e.g. Jastrow Σlog r terms), which is how S
     # acquires spurious negative eigenvalues and the solve returns non-descent steps.
-    O_centered = log_derivs - O_mean  # (B, P)
+    O_centered = log_derivs - O_mean[None, :]  # (B, P)
     S = O_centered.T @ O_centered / B  # (O(B*P²) FLOP, O(P²) memory)
     # Scale-invariant shift (Sorella): ε is a *fraction of the mean diagonal curvature*,
     # not an absolute number. With an absolute shift, models whose O_k are large (e.g. a
@@ -325,7 +325,7 @@ def compute_natural_gradient_minsr(params, batch, e_loc, model_apply, qgt_config
         flat_params, batch, lambda p, x: model_apply(unravel_fn(p), x)
     )
     M = log_derivs.shape[0]
-    O_bar = log_derivs - jnp.mean(log_derivs, axis=0)  # centre → (M, P)
+    O_bar = log_derivs - jnp.mean(log_derivs, axis=0, keepdims=True)  # centre → (M, P)
     e = e_loc - jnp.mean(e_loc)  # centred residual → (M,)
 
     # Jacobi scaling with the SAME D = diag(S) = mean(Ō², axis=0) as full SR (see

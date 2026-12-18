@@ -137,7 +137,7 @@ def test_mass_imbalanced_ho_is_analytic(use_folx):
     sqrt_m = jnp.sqrt(jnp.asarray(masses))
 
     def analytic_apply(params, x_batch):  # exact ground state, no parameters
-        return -0.5 * jnp.sum(sqrt_m * x_batch**2, axis=-1)
+        return -0.5 * jnp.sum(sqrt_m[None, :] * x_batch**2, axis=-1)
 
     w = Particles(n=4, n_dim=1, masses=masses).dof_weights()
     samples = jax.random.normal(jax.random.PRNGKey(7), (BATCH, 4))

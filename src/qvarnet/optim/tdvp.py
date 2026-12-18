@@ -35,7 +35,7 @@ def tdvp_force(params, batch, e_loc, model_apply):
     """
     flat, unravel = ravel_pytree(params)
     log_derivs = compute_log_derivatives(flat, batch, lambda p, x: model_apply(unravel(p), x))
-    o_centered = log_derivs - jnp.mean(log_derivs, axis=0)
+    o_centered = log_derivs - jnp.mean(log_derivs, axis=0, keepdims=True)  # (B, P)
     e = e_loc - jnp.mean(e_loc)
     F = jnp.mean(o_centered * e[:, None], axis=0)
     return F, unravel
