@@ -3,7 +3,8 @@
 A piece of an ansatz is a ``qv.Component``:
   1. declare its fields: ``qv.param`` (trained), ``qv.const`` (fixed arrays), ``qv.static`` (configuration);
   2. declare its ``period`` (``None`` if not periodic);
-  3. implement ``__call__(x)``, x: (..., dof) -> log|ψ| as (..., 1) or (...,).
+  3. implement ``__call__(x)``, x: (..., dof) -> log|ψ| as (..., 1) or (...,), or a pair (log|ψ|, phase)
+     if the piece has a sign or phase (as ``qv.FermionicMLP`` does).
 
 Nothing is registered: build the object and pass it to ``train()``, as you pass an optax optimizer.
 More in docs/explainers/wavefunctions.md.
