@@ -5,7 +5,7 @@ import jax.numpy as jnp
 import pytest
 
 from qvarnet.ansatz import FermionicMLP, GaussianEnvelope, LogWavefunction
-from qvarnet.ansatz.output import split_log_psi
+from qvarnet.core.output import split_log_psi
 
 
 def _fermion_model(n, d):

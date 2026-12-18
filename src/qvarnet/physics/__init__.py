@@ -2,7 +2,6 @@
 
 from qvarnet.physics.boundaries import (
     BoundaryHamiltonian,
-    BoundaryModel,
     NoBoundary,
     PeriodicBoundary,
 )
@@ -19,7 +18,6 @@ __all__ = [
     "CalogeroSutherlandHamiltonian",
     "NoBoundary",
     "PeriodicBoundary",
-    "BoundaryModel",
     "BoundaryHamiltonian",
     "Particles",
 ]

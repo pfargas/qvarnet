@@ -33,11 +33,9 @@ The package is layered, and imports only ever point downward::
 ``scripts/check_layers.py`` enforces that.
 """
 
-from qvarnet.ansatz.layers import AppendPairwiseDiffs, SubtractCM
 from qvarnet.core.coords import JacobiCoords, LabCoords
 from qvarnet.physics.boundaries import (
     BoundaryHamiltonian,
-    BoundaryModel,
     NoBoundary,
     PeriodicBoundary,
 )
@@ -80,12 +78,9 @@ __all__ = [
     "PenetrableSphereHamiltonian",
     "NoBoundary",
     "PeriodicBoundary",
-    "BoundaryModel",
     "BoundaryHamiltonian",
     "Particles",
     # ansatz building blocks
-    "SubtractCM",
-    "AppendPairwiseDiffs",
     # evaluation
     "evaluate",
     "evaluate_result",

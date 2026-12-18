@@ -24,7 +24,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from qvarnet.ansatz.output import split_log_psi  # noqa: E402
+from qvarnet.core.output import split_log_psi  # noqa: E402
 from qvarnet.optim.qgt import (  # noqa: E402
     QGTConfig,
     compute_natural_gradient,

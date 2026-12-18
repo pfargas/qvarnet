@@ -25,9 +25,9 @@ import jax.numpy as jnp
 import numpy as np
 
 from qvarnet.analysis.estimators import kernels
-from qvarnet.ansatz.output import split_log_psi
 from qvarnet.ansatz.probability import build_prob_fn
 from qvarnet.core.coords import CoordMode, JacobiCoords, LabCoords
+from qvarnet.core.output import split_log_psi
 from qvarnet.sampling import Metropolis
 from qvarnet.sampling.diagnostics import chain_stats
 

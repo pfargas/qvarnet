@@ -13,7 +13,7 @@ class LogWavefunction(nn.Module):
     log|psi(x)| = network(transform(x)) [+ envelope(x)] [+ jastrow(x)]
     phase(x)    = network phase, or 0
 
-    Returns ``(log_abs, phase)``, each ``(...,)`` (see ``ansatz/output.py``).
+    Returns ``(log_abs, phase)``, each ``(...,)`` (see ``core/output.py``).
     Envelope and Jastrow output ``(..., 1)`` and add to log|ψ| only. The network
     outputs either ``(..., 1)`` (bosonic: phase 0) or its own ``(log_abs, phase)``
     pair (e.g. a Slater determinant). The envelope and Jastrow see the *raw*

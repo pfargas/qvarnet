@@ -1,7 +1,7 @@
 """Boundary-condition objects: open (NoBoundary) or periodic (PeriodicBoundary).
 
     boundary = PeriodicBoundary(L=10.0)
-    model = BoundaryModel(inner=MyModel(...), boundary=boundary)
+    LogWavefunction(network=..., transform=boundary)
 
 Hamiltonians subclass BoundaryHamiltonian and call ``self._min_image(dx)``, which is
 correct under either boundary. A new boundary type implements encode / feature_dim /
@@ -16,7 +16,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-import flax.linen as nn
 import jax.numpy as jnp
 from flax import struct
 
@@ -95,33 +94,6 @@ class PeriodicBoundary:
 
     def __call__(self, x: jnp.ndarray) -> jnp.ndarray:
         return self.encode(x)
-
-
-# ── model wrapper ─────────────────────────────────────────────────────────────
-
-
-class BoundaryModel(nn.Module):
-    """Prepends boundary encoding to any Flax model.
-
-    The inner model never sees raw coordinates — it always receives the
-    encoded representation produced by ``boundary.encode``.  Flax's lazy
-    Dense layers absorb the (possibly changed) input dimension automatically,
-    so ``inner`` does not need to be redesigned when switching boundaries.
-
-    Parameters
-    ----------
-    inner:
-        Any ``nn.Module`` that maps (..., encoded_dim) → (..., 1).
-    boundary:
-        A ``NoBoundary`` or ``PeriodicBoundary`` instance.
-    """
-
-    inner: nn.Module
-    boundary: Any  # NoBoundary | PeriodicBoundary — not a JAX array
-
-    @nn.compact
-    def __call__(self, x: jnp.ndarray) -> jnp.ndarray:
-        return self.inner(self.boundary.encode(x))
 
 
 # ── Hamiltonian base ──────────────────────────────────────────────────────────

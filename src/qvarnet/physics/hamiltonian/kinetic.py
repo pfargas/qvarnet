@@ -19,7 +19,7 @@ implementations of the same operator:
 import jax
 import jax.numpy as jnp
 
-from qvarnet.ansatz.output import split_log_psi
+from qvarnet.core.output import split_log_psi
 from qvarnet.physics.hamiltonian.laplacian import laplacian_forward_ad
 
 

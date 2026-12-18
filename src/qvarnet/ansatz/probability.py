@@ -10,7 +10,7 @@ from functools import partial
 import jax
 import jax.numpy as jnp
 
-from qvarnet.ansatz.output import split_log_psi
+from qvarnet.core.output import split_log_psi
 
 
 def build_prob_fn(model_apply: Callable) -> Callable:

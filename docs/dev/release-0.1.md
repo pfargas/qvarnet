@@ -39,6 +39,7 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | 19 | `vmc/setup.py:230`, `vmc/state.py` | A checkpoint holds step, params and optimiser state only. On resume the walkers restart from `init_positions`, the RNG key restarts from `rng_seed` (so the random stream of the start of the run is replayed) and the adapted step size is lost. Resume also happens silently whenever `checkpoint_path/checkpoints/checkpoint.msgpack` exists. | design |
 
 | 20 | `ansatz/jastrow.py:57` (`OrderedLinear1DJastrow`), `ansatz/analytic.py:31` (`CalogeroSutherlandAnalyticModel`) | Implicit `(N, N)` against `(B, N, N)` broadcasts, not reached by any test before. **Fixed in the Equinox versions** (explicit batch axes, bit-identical). | rule violation |
+| 22 | `physics/hamiltonian/kinetic.py:22` | Imported `qvarnet.ansatz.output`: a physics -> ansatz layer violation and an import cycle that only worked because `qvarnet/__init__` imported `ansatz` first. `scripts/check_layers.py` reported it, but its last line ("Layer order ...") is printed on success and failure alike. **Fixed**: `output.py` moved to `core/`. | structure |
 | 21 | `ansatz/envelopes.py` | The Linen envelopes have a field named `init` that shadows `Module.init`: `GaussianEnvelope().init(key, x)` raises "float is not callable". Works only inside a parent module. Gone in the Equinox version (`alpha`). | Linen trap |
 
 ## Migration log
@@ -49,7 +50,7 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | `core/named.py`: pytree <-> `{dotted.name: array}`, refuses missing/extra/reshaped names | done, `tests/core` |
 | Leaf components (envelopes, LogJastrow, OrderedLinear1DJastrow, BSplineJastrow, Calogero exact state) | done in `ansatz/_eqx/`; bit-identical to Linen in float32 and float64 (value, d/dx, parameter gradient, closed-form derivatives), `tests/migration` |
 | Networks: Dense, MLP, DeepSet, FermionicMLP, LogAnalyticWavefunction | done in `ansatz/_eqx/`; bit-identical (`tests/migration/test_networks.py`). Built with `in_size` and `key`; the size comes from the boundary (`feature_dim`, `per_particle_dim`) — decided 2026-12-18 |
-| Unused anywhere (projects, tests): HalfSpinNonInteractingFermion and FermionicMLP2ferms (both return ψ, not log ψ), the three LogExponentialMLP* models, SubtractCM, AppendPairwiseDiffs, BoundaryModel. MessagePassingGNN: only `hard-rods/scripts/gnn_poc.py` | waiting for a decision: port or drop in 0.1 |
+| Unused anywhere (projects, tests): HalfSpinNonInteractingFermion and FermionicMLP2ferms (both return ψ, not log ψ), the three LogExponentialMLP* models, SubtractCM, AppendPairwiseDiffs, BoundaryModel. MessagePassingGNN: only `hard-rods/scripts/gnn_poc.py` | **dropped from 0.1** (decided 2026-12-18); still in git history before this commit |
 | LogWavefunction, Hamiltonians, driver, checkpoint format | after the networks |
 
 API changes for users (to go into the 0.1 migration guide):
