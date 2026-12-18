@@ -65,7 +65,10 @@ float64, relative tolerance 1e-10; 1e-8 for SR-type solves). Deliberate changes 
 | `qv.trainable`, `qv.with_params` | new: model ↔ trained parameters (`result.final_params`), needed by the migration guide |
 | driver warning when model and sampler boxes differ | new (periodic-systems.md promised all three ansatz/sampler mismatches were caught) |
 | `bench_epoch.py` | on the new API. Linen (bd89bdb) vs Equinox, 7 interleaved runs each: medians 96 vs 101 ms/epoch, run-to-run noise ~20%: no measurable difference. Baseline (44 ms, 2026-09-10) not re-recorded: this machine is loaded |
-| Notebooks | still on the Linen API: next |
+| Notebooks | all 8 on the 0.1 API and re-executed; energies against exact values in commits 32ee561 and the next. 01 was committed with 20 000 chains (never run: outputs were from 512; the kernel dies, likely host memory for per-chain history) and 05 with N = 500 (outputs from N = 4): both set back to what their outputs showed |
+| SR instability (notebook 04 settings: minSR, 256 samples, 1250 params, lr 2e-2, trust 0.1) | blows up on 5/72 seeds with Equinox, 2/72 with Linen from the same inits, 0/72 Linen own inits (Fisher p ≈ 0.04 Equinox vs Linen pooled: weak). Identical inits separate at float32 rounding by epoch 3. Pre-existing; notebook 04 now shows it (seed 0) and runs SR on seed 1 |
+| Referee 2 at an eigenstate | open: its yardstick is the error of the mean, → 0 with σ_E, so it cannot pass at an exact eigenstate (notebook 01). Not changed |
+| Notebook 06 prints `max |g - exact| = nan` | open, pre-existing |
 
 API changes for users (to go into the 0.1 migration guide):
 - Parameters are set where the component is built: `GaussianEnvelope(alpha=0.3)` (was `init=0.3`),
