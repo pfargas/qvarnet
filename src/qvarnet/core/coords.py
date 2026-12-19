@@ -27,9 +27,9 @@ class CoordMode:
     def wrap_model_apply(self, model_apply):
         """Wrap model_apply so it accepts sampler-space inputs.
 
-        LabCoords: identity — no wrapping needed.
-        JacobiCoords: pads with zero CM coord and applies inverse Jacobi transform
-                      before passing to the model.
+        - LabCoords: identity — no wrapping needed.
+        - JacobiCoords: pads with zero CM coord and applies inverse Jacobi transform
+          before passing to the model.
         """
         raise NotImplementedError
 

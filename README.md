@@ -109,6 +109,9 @@ without running anything:
 
 ## Documentation
 
+Rendered, with the API reference generated from the docstrings, at
+<https://pfargas.github.io/qvarnet/>.
+
 [`docs/`](docs/) is organised by the question you are asking:
 
 - **"`diagnose()` printed something I can't read"** →

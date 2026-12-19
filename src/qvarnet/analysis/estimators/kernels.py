@@ -219,6 +219,7 @@ def obdm_grid(log_psi, samples, grid, n_particles, n_dim=1, phase=None):
     fraction n₀ = λ_max / Σλ (ODLRO).
 
     log_psi: callable ``(batch, N*d) -> (batch,)`` of lab coords, everything baked.
+
     phase: optional callable, same signature, giving the phase of ψ. Without it the
         sign is ignored, which is wrong for fermions (ψ′/ψ changes sign across nodes).
     """

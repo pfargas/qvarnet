@@ -69,6 +69,16 @@ say it. No rationale, no changelog, no roadmap pointers. When one outgrows the c
 move it, do not delete it. `docs/notes/` exists so nothing has to be polished before
 it can be written down.
 
+Docstrings are reStructuredText as far as Sphinx is concerned, apart from `|`, which
+`docs/conf.py` escapes so that `|ψ|²` can be written as is. Build the site with
+
+```bash
+uv run sphinx-build -W -b html docs docs/_build/html   # warnings are errors
+```
+
+`tests/api/test_docs_build.py` runs the same build. The site is deployed to GitHub Pages
+from the Actions tab (`deploy_docs.yml`, manual only).
+
 ## Numerics are a contract
 
 This is numerical code, so a refactor that changes results is a bug even if every

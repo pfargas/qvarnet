@@ -39,6 +39,9 @@ jobs:
       - name: Doc budget (prose stays out of the code)
         run: uv run python scripts/check_docs.py
 
+      - name: Docs build (warnings are errors)
+        run: uv run sphinx-build -W -b html docs docs/_build/html
+
       - name: Tests
         run: uv run pytest -q
 

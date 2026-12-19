@@ -51,14 +51,15 @@ class ChainInitAndWarmupConfig:
 class CuspConfig:
     """Configuration for the cusp condition auxiliary loss.
 
-    alpha:             weight of the cusp loss relative to the VMC loss
-    epsilon:           regularisation distance at which cusp condition is enforced
-    n_configs_per_pair: number of sample points per particle pair
-    rng_seed:          seed for cusp config generation
-    n:                 potential exponent (2 for CS, >2 for other power-law potentials)
-    C_n:               target cusp value (λ for CS n=2, sqrt(g) for n>2)
-    L:                 box/ring size for cusp config generation.  If None, train()
-                       will try hamiltonian.L; raises if neither is set.
+    Attributes:
+        alpha:             weight of the cusp loss relative to the VMC loss
+        epsilon:           regularisation distance at which cusp condition is enforced
+        n_configs_per_pair: number of sample points per particle pair
+        rng_seed:          seed for cusp config generation
+        n:                 potential exponent (2 for CS, >2 for other power-law potentials)
+        C_n:               target cusp value (λ for CS n=2, sqrt(g) for n>2)
+        L:                 box/ring size for cusp config generation.  If None, train()
+                           will try hamiltonian.L; raises if neither is set.
     """
 
     alpha: float = 0.01

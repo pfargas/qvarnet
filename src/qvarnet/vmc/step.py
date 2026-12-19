@@ -24,9 +24,10 @@ def adapt_step_size(step_size, acceptance_rate, min_step, max_step, target_acc, 
 def make_update_fn(ctx):
     """Build the jitted epoch update for ``ctx``.
 
-    Returned signature:
-        ``(state, key, current_pos, prob_fn, step_size, hamiltonian,
-           sampling_config, training_config) -> tuple``
+    Returned signature::
+
+        (state, key, current_pos, prob_fn, step_size, hamiltonian,
+         sampling_config, training_config) -> tuple
     """
     sampler = ctx.sampler
     qgt_config = ctx.qgt_config

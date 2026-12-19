@@ -5,12 +5,9 @@ import jax.numpy as jnp
 
 
 def jacobi_transformation(n_particles: int):
-    """
-    Perform a Jacobi transformation on the input coordinates.
-    Args:
-        x: A 1D array of shape (*, n_particles * dim) containing the coordinates of the particles,
-        n_particles: The number of particles.
-        dim: The dimensionality of the space.
+    """The orthogonal ``(n_particles, n_particles)`` Jacobi matrix C; the last row is the centre of mass.
+
+    Apply it to coordinates ``(..., n_particles * dim)`` with ``apply_transformation``.
     """
     # Reshape x to (n_particles, dim)
     # x = x.reshape(*x.shape[:-1], n_particles, dim)

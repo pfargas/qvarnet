@@ -1,4 +1,4 @@
-"""Component: the base class of every qvarnet model piece (Equinox), with trainability *declared* per field.
+"""Component: the base class of every qvarnet model piece (Equinox), with trainability *declared* per field::
 
     import qvarnet as qv
 
@@ -10,9 +10,9 @@
             return -(self.alpha**2) * jnp.sum(x**self.power, axis=-1, keepdims=True)
 
 Rules, checked when the object is built:
-- Every field is labelled ``param()`` (trained), ``const()`` (an array or sub-component that is never trained) or
-  ``static()`` (Python configuration: ints, floats, strings, functions). Fields that hold Components, or tuples or
-  lists of Components, need no label: their own fields carry the labels.
+
+- Every field is labelled ``param()`` (trained), ``const()`` (an array or sub-component, never trained) or ``static()``
+  (Python configuration). Fields holding Components, or tuples or lists of them, need no label: theirs carry it.
 - A ``param()`` holds floating-point arrays only; Python numbers are converted, integers raise (they can never
   have a gradient). A ``static()`` field may not hold an array (Equinox hashes static fields).
 - A leaf is trained if and only if its nearest labelled field is ``param()`` and no enclosing field is ``const()``.

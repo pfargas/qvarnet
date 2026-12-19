@@ -22,6 +22,9 @@ the pre-0.1 code. How to port your code: [docs/migration-0.1.md](docs/migration-
 - License: MIT.
 - `jax_numpy_rank_promotion="raise"` holds across the library and the test suite: no implicit
   rank broadcasting.
+- Documentation site (<https://pfargas.github.io/qvarnet/>) rebuilt on 0.1: the explainers,
+  migration guide and an API reference generated from the docstrings; it builds with no warnings,
+  checked by the test suite.
 
 ### Fixed
 - `load_run` silently returned freshly initialised parameters when the checkpoint was missing; it

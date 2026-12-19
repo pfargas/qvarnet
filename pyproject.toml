@@ -38,6 +38,7 @@ runq = { path = "../runq", editable = true }
 docs = [
     "sphinx>=7.0",
     "furo>=2024.1.29",
+    "myst-parser>=5.2.1",
 ]
 # Only to convert pre-0.1 checkpoints (Flax msgpack): qvarnet.vmc.convert_checkpoint
 convert = [
@@ -59,6 +60,7 @@ lint = [
 docs = [
     "sphinx>=7.0",
     "furo>=2024.1.29",
+    "myst-parser>=5.2.1",
 ]
 dev = [
     { include-group = "test" },

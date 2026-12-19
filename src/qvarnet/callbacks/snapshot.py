@@ -4,7 +4,8 @@ Saving params during training is a *policy*, configured here rather than a side 
 logging energies. Snapshots are ``jax.device_get``-ed to host RAM (or could be appended to
 disk), so even ``"all"`` is affordable — the slim ``VMCState`` keeps VRAM free.
 
-Policies:
+Policies::
+
     "none"     keep nothing (default for long production runs)
     "every_n"  keep params every ``every_n`` epochs (animations, post-hoc analysis)
     "all"      keep every epoch (short diagnostic runs)

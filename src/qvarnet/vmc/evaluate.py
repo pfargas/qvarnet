@@ -82,15 +82,16 @@ def evaluate(
 ) -> EvalResult:
     """Measure ⟨E⟩ of ``model`` at fixed ``params`` — no training, honest error bars.
 
-    shape:           (n_chains, dof), like train().
-    n_epochs:        sampling epochs *kept* for the estimate (after burn-in).
-    step_size:       MH step; pass the trained run's final step size for the right
-                     acceptance (``evaluate_result`` does this automatically).
-    burn_in_epochs:  discarded equilibration epochs (default: 10% of n_epochs, ≥ 1).
-    sampler:         the Sampler to draw with (default Metropolis()); pass the
-                     same one the run trained with.
-    n_blocks:        blocks for the block-averaged error bar.
-    progress:        optional callable(epoch_index) for external progress reporting.
+    Args:
+        shape:           (n_chains, dof), like train().
+        n_epochs:        sampling epochs *kept* for the estimate (after burn-in).
+        step_size:       MH step; pass the trained run's final step size for the right
+                         acceptance (``evaluate_result`` does this automatically).
+        burn_in_epochs:  discarded equilibration epochs (default: 10% of n_epochs, ≥ 1).
+        sampler:         the Sampler to draw with (default Metropolis()); pass the
+                         same one the run trained with.
+        n_blocks:        blocks for the block-averaged error bar.
+        progress:        optional callable(epoch_index) for external progress reporting.
     """
     coord_mode = coord_mode or LabCoords()
     sampler = sampler or Metropolis()
